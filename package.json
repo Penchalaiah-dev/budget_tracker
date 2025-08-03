@@ -1,0 +1,11 @@
+{
+  "name": "budget_tracker",
+  "version": "1.0.0",
+  "description": "This web application used for tracking budget for each indian financial year - April to March. All amount specified is denoted in rupee.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "",
+  "license": "ISC"
+}
