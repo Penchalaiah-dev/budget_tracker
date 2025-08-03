@@ -41,8 +41,27 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
       const dateStr = transaction.dateKey;
       let formattedDate = new Date().toISOString().split('T')[0]; // Default to today
       
-      if (dateStr && dateStr.length === 8) {
-        formattedDate = `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
+      if (dateStr && dateStr.length === 8 && /^\d{8}$/.test(dateStr)) {
+        const year = dateStr.slice(0, 4);
+        const month = dateStr.slice(4, 6);
+        const day = dateStr.slice(6, 8);
+        
+        // Validate the date components
+        const yearNum = parseInt(year);
+        const monthNum = parseInt(month);
+        const dayNum = parseInt(day);
+        
+        if (yearNum >= 1900 && yearNum <= 2100 && 
+            monthNum >= 1 && monthNum <= 12 && 
+            dayNum >= 1 && dayNum <= 31) {
+          // Create a date object to further validate
+          const testDate = new Date(yearNum, monthNum - 1, dayNum);
+          if (testDate.getFullYear() === yearNum && 
+              testDate.getMonth() === monthNum - 1 && 
+              testDate.getDate() === dayNum) {
+            formattedDate = `${year}-${month}-${day}`;
+          }
+        }
       }
       
       setFormData({

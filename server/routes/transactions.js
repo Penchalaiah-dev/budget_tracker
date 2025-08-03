@@ -5,6 +5,25 @@ const { validate, schemas } = require('../middleware/validation');
 
 const router = express.Router();
 
+// Transform database row to match frontend interface
+const transformTransaction = (row) => {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    dateKey: row.date_key,
+    type: row.type,
+    categoryId: row.category_id,
+    name: row.name,
+    amount: parseFloat(row.amount),
+    description: row.description,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    category_name: row.category_name,
+    category_icon: row.category_icon,
+    category_color: row.category_color
+  };
+};
+
 // Get all transactions for user
 router.get('/', authenticateJWT, async (req, res, next) => {
   try {
@@ -82,7 +101,7 @@ router.get('/', authenticateJWT, async (req, res, next) => {
     const totalCount = parseInt(countResult.rows[0].count);
     
     res.json({
-      transactions: result.rows,
+      transactions: result.rows.map(transformTransaction),
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -111,7 +130,7 @@ router.get('/monthly/:year/:month', authenticateJWT, async (req, res, next) => {
     `, [req.user.id, startDateKey, endDateKey]);
     
     res.json({
-      transactions: result.rows
+      transactions: result.rows.map(transformTransaction)
     });
   } catch (error) {
     next(error);
@@ -140,7 +159,7 @@ router.post('/', authenticateJWT, validate(schemas.transaction), async (req, res
     
     res.status(201).json({
       message: 'Transaction created successfully',
-      transaction: transactionWithCategory.rows[0]
+      transaction: transformTransaction(transactionWithCategory.rows[0])
     });
   } catch (error) {
     next(error);
@@ -175,7 +194,7 @@ router.put('/:id', authenticateJWT, validate(schemas.transaction), async (req, r
     
     res.json({
       message: 'Transaction updated successfully',
-      transaction: transactionWithCategory.rows[0]
+      transaction: transformTransaction(transactionWithCategory.rows[0])
     });
   } catch (error) {
     next(error);

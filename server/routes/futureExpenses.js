@@ -5,6 +5,26 @@ const { validate, schemas } = require('../middleware/validation');
 
 const router = express.Router();
 
+// Transform database row to match frontend interface
+const transformFutureExpense = (row) => {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    totalAmount: parseFloat(row.total_amount),
+    startDate: row.start_date,
+    paymentDate: row.payment_date,
+    monthlyContribution: parseFloat(row.monthly_contribution),
+    contributedAmount: parseFloat(row.contributed_amount || 0),
+    createdAt: row.created_at,
+    // These are calculated fields that might be added by the mapping function
+    savedAmount: row.savedAmount,
+    progressPercentage: row.progressPercentage,
+    remainingAmount: row.remainingAmount,
+    monthsRemaining: row.monthsRemaining
+  };
+};
+
 // Get all future expenses for user
 router.get('/', authenticateJWT, async (req, res, next) => {
   try {
@@ -27,13 +47,15 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       const savedAmount = progressMonths * expense.monthly_contribution;
       const progressPercentage = Math.min(100, (savedAmount / expense.total_amount) * 100);
       
-      return {
+      const expenseWithProgress = {
         ...expense,
         savedAmount,
         progressPercentage: Math.round(progressPercentage * 100) / 100,
         remainingAmount: Math.max(0, expense.total_amount - savedAmount),
         monthsRemaining: Math.max(0, totalMonths - progressMonths)
       };
+      
+      return transformFutureExpense(expenseWithProgress);
     });
     
     res.json({
@@ -57,7 +79,7 @@ router.post('/', authenticateJWT, validate(schemas.futureExpense), async (req, r
     
     res.status(201).json({
       message: 'Future expense created successfully',
-      futureExpense: result.rows[0]
+      futureExpense: transformFutureExpense(result.rows[0])
     });
   } catch (error) {
     next(error);
@@ -83,7 +105,7 @@ router.put('/:id', authenticateJWT, validate(schemas.futureExpense), async (req,
     
     res.json({
       message: 'Future expense updated successfully',
-      futureExpense: result.rows[0]
+      futureExpense: transformFutureExpense(result.rows[0])
     });
   } catch (error) {
     next(error);

@@ -38,6 +38,7 @@ export interface FutureExpense {
   startDate: string;
   paymentDate: string;
   monthlyContribution: number;
+  contributedAmount: number;
   createdAt: string;
   savedAmount?: number;
   progressPercentage?: number;
@@ -53,12 +54,14 @@ export interface RecurringTransaction {
   name: string;
   amount: number;
   dayOfMonth: number;
+  paymentType: 'scheduled' | 'manual';
   description?: string;
   isActive: boolean;
   createdAt: string;
   category_name?: string;
   category_icon?: string;
   category_color?: string;
+  isAddedToCurrentMonth?: boolean;
 }
 
 export interface DashboardSummary {
@@ -154,6 +157,7 @@ export interface CreateFutureExpenseData {
   startDate: string;
   paymentDate: string;
   monthlyContribution: number;
+  contributedAmount?: number;
 }
 
 export interface CreateRecurringTransactionData {
@@ -162,6 +166,7 @@ export interface CreateRecurringTransactionData {
   name: string;
   amount: number;
   dayOfMonth: number;
+  paymentType?: 'scheduled' | 'manual';
   description?: string;
   isActive?: boolean;
 }

@@ -21,7 +21,7 @@ app.use(cors({
 // Rate limiting - disabled for development
 if (process.env.NODE_ENV === 'production') {
   const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 60 * 1000, // 1 minute
     max: 100 // limit each IP to 100 requests per windowMs
   });
   app.use('/api/', limiter);
@@ -62,28 +62,28 @@ app.use('*', (req, res) => {
 app.use(errorHandler);
 
 // Server startup tasks
-async function initializeServer() {
-  try {
-    // Process recurring transactions on startup
-    const { processRecurringTransactions } = require('./utils/recurringProcessor');
-    await processRecurringTransactions();
+// async function initializeServer() {
+//   try {
+//     // Process recurring transactions on startup
+//     const { processRecurringTransactions } = require('./utils/recurringProcessor');
+//     await processRecurringTransactions();
     
-    // Process future expense contributions
-    const { processFutureExpenseContributions } = require('./utils/futureExpenseProcessor');
-    await processFutureExpenseContributions();
+//     // Process future expense contributions
+//     const { processFutureExpenseContributions } = require('./utils/futureExpenseProcessor');
+//     await processFutureExpenseContributions();
     
-    console.log('Server initialization tasks completed');
-  } catch (error) {
-    console.error('Error during server initialization:', error);
-  }
-}
+//     console.log('Server initialization tasks completed');
+//   } catch (error) {
+//     console.error('Error during server initialization:', error);
+//   }
+// }
 
 app.listen(PORT, async () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV}`);
   
   // Run initialization tasks
-  await initializeServer();
+  // await initializeServer();
 });
 
 module.exports = app;

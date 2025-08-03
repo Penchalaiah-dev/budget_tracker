@@ -10,11 +10,14 @@ import {
 } from '../store/slices/transactionSlice';
 import { Transaction, CreateTransactionData, TransactionFilters } from '../types';
 import { formatCurrency } from '../utils/helpers';
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, BanknotesIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
 
 import TransactionForm from '../components/Forms/TransactionForm';
 import TransactionList from '../components/Forms/TransactionList';
 import TransactionFiltersComponent from '../components/Forms/TransactionFilters';
+import QuickAddSelection from '../components/Forms/QuickAddSelection';
+import RecurringTransactionsPane from '../components/Forms/RecurringTransactionsPane';
+import FutureExpensesPane from '../components/Forms/FutureExpensesPane';
 import Modal from '../components/Common/Modal';
 import ConfirmationModal from '../components/Common/ConfirmationModal';
 import LoadingSpinner from '../components/Common/LoadingSpinner';
@@ -34,6 +37,23 @@ const MonthlyTrackerPage: React.FC = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  
+  // Quick add selection modal
+  const [showQuickAddSelection, setShowQuickAddSelection] = useState(false);
+
+  // Set default filters to current month
+  useEffect(() => {
+    const today = new Date();
+    const defaultFilters = {
+      year: today.getFullYear(),
+      month: today.getMonth() + 1
+    };
+    
+    // Only set default filters if no filters are currently active
+    if (Object.keys(filters).length === 0) {
+      dispatch(setFilters(defaultFilters));
+    }
+  }, [dispatch, filters]);
 
   // Load transactions on component mount and when filters change
   useEffect(() => {
@@ -46,17 +66,22 @@ const MonthlyTrackerPage: React.FC = () => {
 
   // Calculate summary from current transactions
   const summary = React.useMemo(() => {
+    const safeAmount = (amount: any): number => {
+      const num = Number(amount);
+      return isNaN(num) || !isFinite(num) ? 0 : num;
+    };
+
     const income = transactions
       .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + safeAmount(t.amount), 0);
     
     const expenses = transactions
       .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + safeAmount(t.amount), 0);
     
     const investments = transactions
       .filter(t => t.type === 'investment')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + safeAmount(t.amount), 0);
 
     const savings = income - expenses - investments;
 
@@ -135,6 +160,54 @@ const MonthlyTrackerPage: React.FC = () => {
     setCurrentPage(page);
   };
 
+  // Quick add handlers
+  const handleQuickAddSelection = async (selectedRecurring: number[], selectedFutureExpenses: number[]) => {
+    try {
+      // TODO: Implement API call to add selected items to current month
+      console.log('Selected recurring:', selectedRecurring);
+      console.log('Selected future expenses:', selectedFutureExpenses);
+      
+      setShowQuickAddSelection(false);
+      // Refresh transactions list
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+    } catch (error) {
+      console.error('Failed to add selected items:', error);
+    }
+  };
+
+  const handleAddToMonth = async (transactionId: number) => {
+    try {
+      // TODO: Implement API call to add recurring transaction to current month
+      console.log('Add recurring transaction to month:', transactionId);
+      // Refresh transactions list
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+    } catch (error) {
+      console.error('Failed to add transaction to month:', error);
+    }
+  };
+
+  const handleRemoveFromMonth = async (transactionId: number) => {
+    try {
+      // TODO: Implement API call to remove recurring transaction from current month
+      console.log('Remove recurring transaction from month:', transactionId);
+      // Refresh transactions list
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+    } catch (error) {
+      console.error('Failed to remove transaction from month:', error);
+    }
+  };
+
+  const handleAddMonthlyContribution = async (expenseId: number) => {
+    try {
+      // TODO: Implement API call to add monthly contribution for future expense
+      console.log('Add monthly contribution for expense:', expenseId);
+      // Refresh transactions list
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+    } catch (error) {
+      console.error('Failed to add monthly contribution:', error);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -146,13 +219,39 @@ const MonthlyTrackerPage: React.FC = () => {
               Track and manage your monthly transactions
             </p>
           </div>
-          <button
-            onClick={handleAddTransaction}
-            className="btn-primary"
-          >
-            <PlusIcon className="h-4 w-4 mr-2" />
-            Add Transaction
-          </button>
+          <div className="flex items-center space-x-3">
+            <button
+              onClick={handleAddTransaction}
+              className="btn-primary"
+            >
+              <PlusIcon className="h-4 w-4 mr-2" />
+              Add Transaction
+            </button>
+            
+            <div className="relative group">
+              <button className="btn-secondary">
+                Quick Add
+                <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              
+              <div className="absolute right-0 top-full mt-1 w-64 bg-white rounded-lg shadow-lg border border-gray-200 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-10">
+                <div className="py-2">
+                  <button
+                    onClick={() => setShowQuickAddSelection(true)}
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center"
+                  >
+                    <div className="h-4 w-4 mr-3 text-primary-500 flex items-center">✓</div>
+                    <div>
+                      <div className="font-medium">Quick Add Selection</div>
+                      <div className="text-xs text-gray-500">Select from existing recurring & goals</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -225,6 +324,21 @@ const MonthlyTrackerPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Recurring Transactions Pane */}
+      <RecurringTransactionsPane
+        recurringTransactions={[]} // TODO: Get from Redux store
+        loading={loading}
+        onAddToMonth={handleAddToMonth}
+        onRemoveFromMonth={handleRemoveFromMonth}
+      />
+
+      {/* Future Expenses Pane */}
+      <FutureExpensesPane
+        futureExpenses={[]} // TODO: Get from Redux store
+        loading={loading}
+        onAddMonthlyContribution={handleAddMonthlyContribution}
+      />
+
       {/* Filters */}
       <TransactionFiltersComponent
         filters={filters}
@@ -261,7 +375,7 @@ const MonthlyTrackerPage: React.FC = () => {
               </button>
               <button
                 onClick={() => handlePageChange(currentPage + 1)}
-                disabled={currentPage === pagination.pages}
+                disabled={currentPage === (pagination?.pages || 1)}
                 className="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Next
@@ -272,14 +386,14 @@ const MonthlyTrackerPage: React.FC = () => {
                 <p className="text-sm text-gray-700">
                   Showing{' '}
                   <span className="font-medium">
-                    {Math.min((currentPage - 1) * 20 + 1, pagination.total)}
+                    {Math.min((currentPage - 1) * 20 + 1, pagination?.total || 0)}
                   </span>{' '}
                   to{' '}
                   <span className="font-medium">
-                    {Math.min(currentPage * 20, pagination.total)}
+                    {Math.min(currentPage * 20, pagination?.total || 0)}
                   </span>{' '}
                   of{' '}
-                  <span className="font-medium">{pagination.total}</span> results
+                  <span className="font-medium">{pagination?.total || 0}</span> results
                 </p>
               </div>
               <div>
@@ -291,7 +405,7 @@ const MonthlyTrackerPage: React.FC = () => {
                   >
                     Previous
                   </button>
-                  {Array.from({ length: pagination.pages }, (_, i) => i + 1).map((page) => (
+                  {Array.from({ length: pagination?.pages || 0 }, (_, i) => i + 1).map((page) => (
                     <button
                       key={page}
                       onClick={() => handlePageChange(page)}
@@ -306,7 +420,7 @@ const MonthlyTrackerPage: React.FC = () => {
                   ))}
                   <button
                     onClick={() => handlePageChange(currentPage + 1)}
-                    disabled={currentPage === pagination.pages}
+                    disabled={currentPage === (pagination?.pages || 1)}
                     className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Next
@@ -345,6 +459,22 @@ const MonthlyTrackerPage: React.FC = () => {
         loading={loading}
         variant="danger"
       />
+
+      {/* Quick Add Selection Modal */}
+      <Modal
+        isOpen={showQuickAddSelection}
+        onClose={() => setShowQuickAddSelection(false)}
+        title="Quick Add Selection"
+        size="xl"
+      >
+        <QuickAddSelection
+          recurringTransactions={[]} // TODO: Get from Redux store
+          futureExpenses={[]} // TODO: Get from Redux store
+          loading={loading}
+          onSubmit={handleQuickAddSelection}
+          onCancel={() => setShowQuickAddSelection(false)}
+        />
+      </Modal>
     </div>
   );
 };

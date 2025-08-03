@@ -19,25 +19,81 @@ const TransactionList: React.FC<TransactionListProps> = ({
   onDelete,
   error
 }) => {
-  const formatDate = (dateKey: string) => {
-    // Convert YYYYMMDD to readable format
-    if (!dateKey || dateKey.length !== 8) {
-      return 'Invalid Date';
+  const formatDate = (dateKey: string, transaction?: any) => {
+    // Handle different date formats
+    if (!dateKey || dateKey === 'null' || dateKey === 'undefined') {
+      return 'No Date';
     }
     
-    const year = dateKey.slice(0, 4);
-    const month = dateKey.slice(4, 6);
-    const day = dateKey.slice(6, 8);
-    
-    try {
-      return new Date(`${year}-${month}-${day}`).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
-    } catch (error) {
-      return 'Invalid Date';
+    // If dateKey is in YYYYMMDD format (8 digits)
+    if (dateKey.length === 8 && /^\d{8}$/.test(dateKey)) {
+      const year = dateKey.slice(0, 4);
+      const month = dateKey.slice(4, 6);
+      const day = dateKey.slice(6, 8);
+      
+      // Validate the date components
+      const yearNum = parseInt(year);
+      const monthNum = parseInt(month);
+      const dayNum = parseInt(day);
+      
+      if (yearNum >= 1900 && yearNum <= 2100 && 
+          monthNum >= 1 && monthNum <= 12 && 
+          dayNum >= 1 && dayNum <= 31) {
+        
+        try {
+          const date = new Date(yearNum, monthNum - 1, dayNum);
+          
+          // Additional validation to ensure the date is valid
+          if (date.getFullYear() === yearNum && 
+              date.getMonth() === monthNum - 1 && 
+              date.getDate() === dayNum) {
+            return date.toLocaleDateString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric'
+            });
+          }
+        } catch (error) {
+          console.warn('Error formatting YYYYMMDD date:', dateKey, error);
+        }
+      }
     }
+    
+    // If dateKey is in ISO format (YYYY-MM-DD or similar)
+    if (dateKey.includes('-') || dateKey.includes('/')) {
+      try {
+        const date = new Date(dateKey);
+        if (!isNaN(date.getTime()) && date.getFullYear() > 1900 && date.getFullYear() < 2100) {
+          return date.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+          });
+        }
+      } catch (error) {
+        console.warn('Error formatting ISO date:', dateKey, error);
+      }
+    }
+    
+    // Try parsing as timestamp (if it's a number)
+    if (/^\d+$/.test(dateKey)) {
+      try {
+        const timestamp = parseInt(dateKey);
+        const date = new Date(timestamp);
+        if (!isNaN(date.getTime()) && date.getFullYear() > 1900 && date.getFullYear() < 2100) {
+          return date.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+          });
+        }
+      } catch (error) {
+        console.warn('Error formatting timestamp:', dateKey, error);
+      }
+    }
+    
+    console.warn('Unable to format date:', dateKey);
+    return 'Invalid Date';
   };
 
   const getTypeColor = (type: string) => {
@@ -123,7 +179,7 @@ const TransactionList: React.FC<TransactionListProps> = ({
             {transactions.map((transaction) => (
               <tr key={transaction.id} className="hover:bg-gray-50">
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {formatDate(transaction.dateKey)}
+                  {formatDate(transaction.dateKey, transaction)}
                 </td>
                 <td className="px-6 py-4">
                   <div>

@@ -1,12 +1,13 @@
 import { format, parseISO } from 'date-fns';
 
 export const formatCurrency = (amount: number): string => {
+  const safeAmount = isNaN(amount) || !isFinite(amount) ? 0 : amount;
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(safeAmount);
 };
 
 export const formatDate = (date: string | Date): string => {
@@ -85,9 +86,14 @@ export const getTransactionTypeIcon = (type: 'expense' | 'income' | 'investment'
 };
 
 export const calculateSavingsRate = (income: number, expenses: number, investments: number): number => {
-  if (income <= 0) return 0;
-  const savings = income - expenses - investments;
-  return Math.round((savings / income) * 100 * 100) / 100; // Round to 2 decimal places
+  const safeIncome = isNaN(income) || !isFinite(income) ? 0 : income;
+  const safeExpenses = isNaN(expenses) || !isFinite(expenses) ? 0 : expenses;
+  const safeInvestments = isNaN(investments) || !isFinite(investments) ? 0 : investments;
+  
+  if (safeIncome <= 0) return 0;
+  const savings = safeIncome - safeExpenses - safeInvestments;
+  const rate = (savings / safeIncome) * 100;
+  return isNaN(rate) || !isFinite(rate) ? 0 : Math.round(rate * 100) / 100; // Round to 2 decimal places
 };
 
 export const isValidEmail = (email: string): boolean => {
