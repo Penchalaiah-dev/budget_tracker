@@ -1,72 +1,434 @@
-# YPD Budget Tracker
+# YPD Budget Tracker - Technical Specification
 
-## Introduction
-This web application used for tracking budget for each indian financial year - April to March. All amount specified is denoted in rupee.
+## Project Overview
+A comprehensive budget tracking web application for Indian financial year (April-March) with all amounts in Indian Rupees (₹).
 
 ## Technology Stack
-1. Front-end: React
-    a. use tailwind css
-    b. Redux to maintain user state.
-2. Back-end: Node js
-    a. Use express framework for routing request
-    b. Use passport for authentication.
-3. Database: Postgres
 
-## General Instructions
-1. Authentication: Basic username and password
-2. Login page should have ability to login, register and reset password
-3. After login page should be divided into header, body and footer
-    a. Header: Should display name and on click it will ability to log out.
-    b. Body: should be divided into section - Nav Bar (100 px of screen) and should show content
-    c. footer: Contribution by Penchalaiah
+### Frontend
+- **Framework**: React 18+ with TypeScript
+- **Styling**: Tailwind CSS
+- **State Management**: Redux Toolkit
+- **Routing**: React Router v6
+- **UI Components**: Headless UI + Heroicons
+- **Charts**: Chart.js with react-chartjs-2
 
-## Database setup
-1. Date dimension
-    a. Should have all standard date dimensional fields with primary key - date with yyyymmdd format
-    b. Generate a node js program to fill this dimension
-2. Categories dimension
-    a. Generate possible expense/income/investment category
-    b. columns - Category, Type (Expense, Income or investment)
-2. Generate remaining tables as required by below features.
+### Backend
+- **Runtime**: Node.js 18+
+- **Framework**: Express.js
+- **Authentication**: Passport.js with JWT
+- **Validation**: Joi
+- **Database**: PostgreSQL 14+
 
-## Feature 1: Dashboard
-1. Should be listed as card each displaying different insights.
-2. Card 1: Burn down chart of Monthly income should have Year and Month filter (retrieved from Date dimension.)
-3. Card 2: Month on Month income and expenses chart.
+## Database Schema
 
-## Feature 2: Monthly Budget Tracker
-1. On click of Monthly Budget - Retrieve list of income and expenses for the current month.
-   a. List should be ordered by Date
-   b. should contain additional column with rolling total.
-   c. In the top left it should have Year and Month selected with current month and year
-        i. data for these drop-down should be filled from Date dimension.
-2. Allocate 200 px of the content screen for adding Income or expense.
-   a. if screen size is less than 800px then hide this screen and show a add button on the top and display this section in a modal pop up.
-   b. Following are fields for new Income/Expense/ Investment
-        i. Datetime input
-        ii. Type Options Dropdown = Income or Expense or Investment - Default Expense
-        iii. Category = Generate possible categories - Default food
-        iv. Name
-        iv. Amount in rupees.
-3. ability to edit existing expense or investment.
+### Core Tables
 
+#### 1. date_dimension
+```sql
+CREATE TABLE date_dimension (
+    date_key VARCHAR(8) PRIMARY KEY, -- YYYYMMDD format
+    full_date DATE NOT NULL,
+    year INTEGER NOT NULL,
+    month INTEGER NOT NULL,
+    day INTEGER NOT NULL,
+    month_name VARCHAR(10) NOT NULL,
+    quarter INTEGER NOT NULL,
+    is_weekend BOOLEAN NOT NULL,
+    is_month_end BOOLEAN NOT NULL,
+    is_year_end BOOLEAN NOT NULL
+);
+```
 
-## Feature 3: Yearly Future Expense tracker
-1. List all the yearly future expense
-2. Calculate monthly contribution needed to achieve the expense
-4. Add new Yearly future expense with fields - Start date, total amount, Payment date
-    a. Monthly contribution = total amount / month(end date - start date)
+#### 2. categories
+```sql
+CREATE TABLE categories (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('expense', 'income', 'investment')),
+    icon VARCHAR(50),
+    color VARCHAR(7),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
 
+#### 3. users
+```sql
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    full_name VARCHAR(100) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
 
-## Feature 4: Recurring Investment / Expenses
-1. List all the recurring investment or expenses
-    a. Delete button.
-2. Add new recurring Investment or expense.
-    a. fields => Day of month for deduction, Desc
+#### 4. transactions
+```sql
+CREATE TABLE transactions (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    date_key VARCHAR(8) REFERENCES date_dimension(date_key),
+    type VARCHAR(20) NOT NULL CHECK (type IN ('expense', 'income', 'investment')),
+    category_id INTEGER REFERENCES categories(id),
+    name VARCHAR(200) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
 
-## On Node JS server start:
-1. Check current month is added with Recurring investment and expense using deduction_id
-    a. If not added, add the recurring investment or expense to current month with date of month end.
-2. Check current month is added with Future expense for the month
-    a. If not added, add the future expense monthly contribution.
+#### 5. future_expenses
+```sql
+CREATE TABLE future_expenses (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(200) NOT NULL,
+    total_amount DECIMAL(12,2) NOT NULL,
+    start_date DATE NOT NULL,
+    payment_date DATE NOT NULL,
+    monthly_contribution DECIMAL(12,2) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+#### 6. recurring_transactions
+```sql
+CREATE TABLE recurring_transactions (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('expense', 'income', 'investment')),
+    category_id INTEGER REFERENCES categories(id),
+    name VARCHAR(200) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    day_of_month INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 31),
+    description TEXT,
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## API Endpoints
+
+### Authentication
+```
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+POST /api/auth/reset-password
+```
+
+### Transactions
+```
+GET    /api/transactions
+POST   /api/transactions
+PUT    /api/transactions/:id
+DELETE /api/transactions/:id
+GET    /api/transactions/monthly/:year/:month
+```
+
+### Categories
+```
+GET    /api/categories
+POST   /api/categories
+PUT    /api/categories/:id
+DELETE /api/categories/:id
+```
+
+### Future Expenses
+```
+GET    /api/future-expenses
+POST   /api/future-expenses
+PUT    /api/future-expenses/:id
+DELETE /api/future-expenses/:id
+```
+
+### Recurring Transactions
+```
+GET    /api/recurring-transactions
+POST   /api/recurring-transactions
+PUT    /api/recurring-transactions/:id
+DELETE /api/recurring-transactions/:id
+```
+
+### Dashboard
+```
+GET /api/dashboard/summary/:year/:month
+GET /api/dashboard/burn-down/:year/:month
+GET /api/dashboard/monthly-comparison/:year
+```
+
+## Frontend Component Structure
+
+### Layout Components
+```
+App/
+├── Layout/
+│   ├── Header.tsx
+│   ├── Sidebar.tsx
+│   ├── Footer.tsx
+│   └── MainLayout.tsx
+├── Auth/
+│   ├── LoginForm.tsx
+│   ├── RegisterForm.tsx
+│   └── ResetPasswordForm.tsx
+└── Common/
+    ├── LoadingSpinner.tsx
+    ├── ErrorBoundary.tsx
+    └── Modal.tsx
+```
+
+### Feature Components
+```
+Features/
+├── Dashboard/
+│   ├── DashboardPage.tsx
+│   ├── SummaryCards.tsx
+│   ├── BurnDownChart.tsx
+│   └── MonthlyComparisonChart.tsx
+├── MonthlyTracker/
+│   ├── MonthlyTrackerPage.tsx
+│   ├── TransactionList.tsx
+│   ├── TransactionForm.tsx
+│   └── TransactionItem.tsx
+├── FutureExpenses/
+│   ├── FutureExpensesPage.tsx
+│   ├── FutureExpenseList.tsx
+│   └── FutureExpenseForm.tsx
+└── RecurringTransactions/
+    ├── RecurringTransactionsPage.tsx
+    ├── RecurringTransactionList.tsx
+    └── RecurringTransactionForm.tsx
+```
+
+## Redux Store Structure
+
+```typescript
+interface RootState {
+  auth: {
+    user: User | null;
+    isAuthenticated: boolean;
+    loading: boolean;
+    error: string | null;
+  };
+  transactions: {
+    items: Transaction[];
+    loading: boolean;
+    error: string | null;
+    filters: {
+      year: number;
+      month: number;
+      type: string;
+      category: number;
+    };
+  };
+  categories: {
+    items: Category[];
+    loading: boolean;
+    error: string | null;
+  };
+  futureExpenses: {
+    items: FutureExpense[];
+    loading: boolean;
+    error: string | null;
+  };
+  recurringTransactions: {
+    items: RecurringTransaction[];
+    loading: boolean;
+    error: string | null;
+  };
+  dashboard: {
+    summary: DashboardSummary;
+    burnDownData: ChartData;
+    monthlyComparisonData: ChartData;
+    loading: boolean;
+    error: string | null;
+  };
+}
+```
+
+## Data Models
+
+### Transaction
+```typescript
+interface Transaction {
+  id: number;
+  userId: number;
+  dateKey: string; // YYYYMMDD
+  type: 'expense' | 'income' | 'investment';
+  categoryId: number;
+  name: string;
+  amount: number;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+  category?: Category;
+}
+```
+
+### Category
+```typescript
+interface Category {
+  id: number;
+  name: string;
+  type: 'expense' | 'income' | 'investment';
+  icon?: string;
+  color?: string;
+}
+```
+
+### FutureExpense
+```typescript
+interface FutureExpense {
+  id: number;
+  userId: number;
+  name: string;
+  totalAmount: number;
+  startDate: string;
+  paymentDate: string;
+  monthlyContribution: number;
+  createdAt: string;
+}
+```
+
+### RecurringTransaction
+```typescript
+interface RecurringTransaction {
+  id: number;
+  userId: number;
+  type: 'expense' | 'income' | 'investment';
+  categoryId: number;
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  description?: string;
+  isActive: boolean;
+  createdAt: string;
+  category?: Category;
+}
+```
+
+## Implementation Requirements
+
+### 1. Authentication System
+- JWT-based authentication
+- Session management with refresh tokens
+- Password reset functionality
+- User registration with email verification
+
+### 2. Dashboard Features
+- **Summary Cards**: Total income, expenses, savings, investments
+- **Burn Down Chart**: Monthly income visualization with year/month filters
+- **Monthly Comparison**: Income vs expenses comparison chart
+- **Real-time Updates**: Auto-refresh data every 5 minutes
+
+### 3. Monthly Budget Tracker
+- **Transaction List**: Paginated list with sorting and filtering
+- **Add Transaction**: Modal form for new transactions
+- **Edit Transaction**: Inline editing capability
+- **Rolling Total**: Real-time calculation of running balance
+- **Responsive Design**: Mobile-first approach with collapsible sidebar
+
+### 4. Future Expense Tracker
+- **Expense List**: All future expenses with progress tracking
+- **Monthly Contribution Calculator**: Automatic calculation based on timeline
+- **Progress Visualization**: Visual progress bars and charts
+- **Payment Reminders**: Notification system for upcoming payments
+
+### 5. Recurring Transactions
+- **Recurring List**: All active recurring transactions
+- **Auto-Processing**: Server-side processing on startup
+- **Manual Override**: Ability to skip or modify recurring transactions
+- **Bulk Operations**: Enable/disable multiple recurring transactions
+
+### 6. Server Startup Tasks
+```javascript
+// On server startup
+async function initializeServer() {
+  // 1. Check and add recurring transactions for current month
+  await processRecurringTransactions();
+  
+  // 2. Check and add future expense contributions
+  await processFutureExpenseContributions();
+  
+  // 3. Validate date dimension data
+  await validateDateDimension();
+}
+```
+
+## Development Setup
+
+### Prerequisites
+- Node.js 18+
+- PostgreSQL 14+
+- npm or yarn
+
+### Installation
+```bash
+# Clone repository
+git clone <repository-url>
+cd budget_tracker
+
+# Install dependencies
+npm install
+
+# Setup environment variables
+cp .env.example .env
+
+# Setup database
+npm run db:setup
+
+# Start development server
+npm run dev
+```
+
+### Environment Variables
+```env
+# Database
+DATABASE_URL=postgresql://username:password@localhost:5432/budget_tracker
+
+# JWT
+JWT_SECRET=your-jwt-secret
+JWT_EXPIRES_IN=24h
+
+# Server
+PORT=3000
+NODE_ENV=development
+
+# Email (for password reset)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-app-password
+```
+
+## Testing Strategy
+- **Unit Tests**: Jest for component and utility testing
+- **Integration Tests**: Supertest for API endpoint testing
+- **E2E Tests**: Playwright for full user journey testing
+- **Database Tests**: Separate test database with fixtures
+
+## Deployment
+- **Frontend**: Vercel or Netlify
+- **Backend**: Railway or Heroku
+- **Database**: Supabase or Railway PostgreSQL
+- **CI/CD**: GitHub Actions with automated testing and deployment
+
+## Performance Considerations
+- **Database Indexing**: Proper indexes on frequently queried columns
+- **Caching**: Redis for session storage and API response caching
+- **Pagination**: Implement cursor-based pagination for large datasets
+- **Lazy Loading**: Code splitting and dynamic imports for better initial load time
+- **Image Optimization**: WebP format and responsive images
+
+## Security Measures
+- **Input Validation**: Server-side validation for all inputs
+- **SQL Injection Prevention**: Parameterized queries
+- **XSS Protection**: Content Security Policy headers
+- **CSRF Protection**: CSRF tokens for state-changing operations
+- **Rate Limiting**: API rate limiting to prevent abuse
+- **HTTPS**: SSL/TLS encryption for all communications
 
