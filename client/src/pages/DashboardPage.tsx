@@ -1,12 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../hooks';
-import { fetchDashboardSummary } from '../store/slices/dashboardSlice';
+import { 
+  fetchDashboardSummary, 
+  fetchBurnDownData, 
+  fetchMonthlyComparison, 
+  fetchGoalsProgress 
+} from '../store/slices/dashboardSlice';
 import { getCurrentFinancialYear, formatCurrency } from '../utils/helpers';
 import LoadingSpinner from '../components/Common/LoadingSpinner';
+import CategoryBreakdownChart from '../components/Charts/CategoryBreakdownChart';
+import MonthlyTrendChart from '../components/Charts/MonthlyTrendChart';
+import BurnDownChart from '../components/Charts/BurnDownChart';
+import MonthlyComparisonChart from '../components/Charts/MonthlyComparisonChart';
+import GoalsProgress from '../components/Dashboard/GoalsProgress';
+import KeyInsights from '../components/Dashboard/KeyInsights';
 
 const DashboardPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { summary, loading, error } = useAppSelector((state) => state.dashboard);
+  const { 
+    summary, 
+    categoryBreakdown, 
+    dailyTrend, 
+    burnDownData, 
+    monthlyComparison, 
+    goalsProgress, 
+    loading, 
+    error 
+  } = useAppSelector((state) => state.dashboard);
   
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const currentDate = new Date();
@@ -20,7 +40,13 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     dispatch(fetchDashboardSummary({ year: selectedYear, month: selectedMonth }));
+    dispatch(fetchBurnDownData({ year: selectedYear, month: selectedMonth }));
   }, [dispatch, selectedYear, selectedMonth]);
+
+  useEffect(() => {
+    dispatch(fetchMonthlyComparison(selectedYear));
+    dispatch(fetchGoalsProgress());
+  }, [dispatch, selectedYear]);
 
   const financialYear = getCurrentFinancialYear();
 
@@ -162,35 +188,79 @@ const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Placeholder for Charts */}
+      {/* Key Insights */}
+      {summary && categoryBreakdown.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-xl font-semibold text-gray-900">Key Insights</h2>
+          <KeyInsights summary={summary} categoryBreakdown={categoryBreakdown} />
+        </div>
+      )}
+
+      {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">Category Breakdown</h3>
-          <div className="flex items-center justify-center h-64 bg-gray-50 rounded-lg">
-            <p className="text-gray-500">Chart will be implemented here</p>
-          </div>
+          <h3 className="text-lg font-medium text-gray-900 mb-4">Expense Breakdown</h3>
+          <CategoryBreakdownChart data={categoryBreakdown} />
         </div>
 
         <div className="card">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">Monthly Trend</h3>
-          <div className="flex items-center justify-center h-64 bg-gray-50 rounded-lg">
-            <p className="text-gray-500">Chart will be implemented here</p>
-          </div>
+          <h3 className="text-lg font-medium text-gray-900 mb-4">Daily Trend</h3>
+          <MonthlyTrendChart data={dailyTrend} />
         </div>
+      </div>
+
+      {/* Budget Burn-Down Chart */}
+      <div className="card">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Budget Burn-Down</h3>
+        <BurnDownChart 
+          data={burnDownData} 
+          totalIncome={summary?.totalIncome || 0}
+        />
+      </div>
+
+      {/* Goals Progress */}
+      <div className="card">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Financial Goals Progress</h3>
+        <GoalsProgress goals={goalsProgress} loading={loading} />
+      </div>
+
+      {/* Monthly Comparison */}
+      <div className="card">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Year Overview - {selectedYear}</h3>
+        <MonthlyComparisonChart data={monthlyComparison} />
       </div>
 
       {/* Quick Actions */}
       <div className="card">
         <h3 className="text-lg font-medium text-gray-900 mb-4">Quick Actions</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <button className="btn-primary text-center">
-            Add Transaction
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <button 
+            onClick={() => window.location.href = '/monthly-tracker'}
+            className="btn-primary text-center flex items-center justify-center"
+          >
+            <span className="mr-2">📊</span>
+            Monthly Tracker
           </button>
-          <button className="btn-secondary text-center">
-            View Monthly Report
+          <button 
+            onClick={() => window.location.href = '/future-expenses'}
+            className="btn-secondary text-center flex items-center justify-center"
+          >
+            <span className="mr-2">🎯</span>
+            Future Goals
           </button>
-          <button className="btn-secondary text-center">
-            Manage Categories
+          <button 
+            onClick={() => window.location.href = '/recurring-transactions'}
+            className="btn-secondary text-center flex items-center justify-center"
+          >
+            <span className="mr-2">🔄</span>
+            Recurring
+          </button>
+          <button 
+            onClick={() => window.location.href = '/categories'}
+            className="btn-secondary text-center flex items-center justify-center"
+          >
+            <span className="mr-2">🏷️</span>
+            Categories
           </button>
         </div>
       </div>

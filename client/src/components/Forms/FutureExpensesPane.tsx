@@ -15,6 +15,15 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
   onAddMonthlyContribution
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [expandedExpenses, setExpandedExpenses] = useState<number[]>([]);
+
+  const toggleExpenseExpansion = (expenseId: number) => {
+    setExpandedExpenses(prev => 
+      prev.includes(expenseId) 
+        ? prev.filter(id => id !== expenseId)
+        : [...prev, expenseId]
+    );
+  };
 
   // Calculate total monthly contributions
   const totalMonthlyContributions = futureExpenses.reduce((sum, expense) => sum + expense.monthlyContribution, 0);
@@ -127,16 +136,41 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                       const monthsLeft = calculateMonthsRemaining(expense);
                       const overdue = isOverdue(expense.paymentDate);
                       
+                      const isExpenseExpanded = expandedExpenses.includes(expense.id);
+                      const hasLinkedTransactions = expense.linkedTransactions && expense.linkedTransactions.length > 0;
+                      
                       return (
-                        <tr key={expense.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4">
-                            <div className="text-sm font-medium text-gray-900">
-                              {expense.name}
-                            </div>
-                            <div className="text-sm text-gray-500">
-                              {monthsLeft > 0 ? `${monthsLeft} months remaining` : 'Goal completed!'}
-                            </div>
-                          </td>
+                        <React.Fragment key={expense.id}>
+                          <tr className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center">
+                                {hasLinkedTransactions && (
+                                  <button
+                                    onClick={() => toggleExpenseExpansion(expense.id)}
+                                    className="mr-2 p-1 hover:bg-gray-200 rounded"
+                                  >
+                                    {isExpenseExpanded ? (
+                                      <ChevronUpIcon className="h-4 w-4 text-gray-500" />
+                                    ) : (
+                                      <ChevronDownIcon className="h-4 w-4 text-gray-500" />
+                                    )}
+                                  </button>
+                                )}
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">
+                                    {expense.name}
+                                  </div>
+                                  <div className="text-sm text-gray-500">
+                                    {monthsLeft > 0 ? `${monthsLeft} months remaining` : 'Goal completed!'}
+                                    {hasLinkedTransactions && (
+                                      <span className="ml-2 text-xs text-primary-600">
+                                        ({expense.linkedTransactions?.length || 0} contributions)
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm text-gray-900">
                               {formatCurrency(expense.totalAmount)}
@@ -184,7 +218,44 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                               Add Contribution
                             </button>
                           </td>
-                        </tr>
+                          </tr>
+                          
+                          {/* Linked Transactions Row */}
+                          {isExpenseExpanded && hasLinkedTransactions && (
+                            <tr>
+                              <td colSpan={6} className="px-6 py-4 bg-gray-50">
+                                <div className="space-y-3">
+                                  <h4 className="text-sm font-medium text-gray-900">
+                                    Recent Contributions
+                                  </h4>
+                                  <div className="space-y-2">
+                                    {expense.linkedTransactions!.slice(0, 5).map((transaction) => (
+                                      <div key={transaction.id} className="flex items-center justify-between py-2 px-3 bg-white rounded border">
+                                        <div className="flex items-center space-x-3">
+                                          <div className="text-sm">
+                                            <div className="font-medium text-gray-900">{transaction.name}</div>
+                                            <div className="text-gray-500">
+                                              {new Date(transaction.createdAt).toLocaleDateString()}
+                                              {transaction.description && ` • ${transaction.description}`}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <div className="text-sm font-medium text-primary-600">
+                                          {formatCurrency(transaction.amount)}
+                                        </div>
+                                      </div>
+                                    ))}
+                                    {expense.linkedTransactions!.length > 5 && (
+                                      <div className="text-sm text-gray-500 text-center py-2">
+                                        ... and {expense.linkedTransactions!.length - 5} more contributions
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>

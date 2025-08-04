@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { RecurringTransaction } from '../../types';
 import { formatCurrency } from '../../utils/helpers';
-import { ChevronDownIcon, ChevronUpIcon, PlusIcon, MinusIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronUpIcon, MinusIcon } from '@heroicons/react/24/outline';
 
 interface RecurringTransactionsPaneProps {
   recurringTransactions: RecurringTransaction[];
@@ -17,6 +17,15 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
   onRemoveFromMonth
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [expandedTransactions, setExpandedTransactions] = useState<number[]>([]);
+
+  const toggleTransactionExpansion = (transactionId: number) => {
+    setExpandedTransactions(prev => 
+      prev.includes(transactionId) 
+        ? prev.filter(id => id !== transactionId)
+        : [...prev, transactionId]
+    );
+  };
 
   // Calculate totals for transactions added to current month
   const addedTransactions = recurringTransactions.filter(t => t.isAddedToCurrentMonth);
@@ -140,28 +149,52 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {addedTransactions.map((transaction) => (
-                      <tr key={transaction.id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4">
-                          <div>
-                            <div className="text-sm font-medium text-gray-900">
-                              {transaction.name}
-                            </div>
-                            {transaction.description && (
-                              <div className="text-sm text-gray-500 truncate max-w-xs">
-                                {transaction.description}
+                    {addedTransactions.map((transaction) => {
+                      const isTransactionExpanded = expandedTransactions.includes(transaction.id);
+                      const hasLinkedTransactions = transaction.linkedTransactions && transaction.linkedTransactions.length > 0;
+                      
+                      return (
+                        <React.Fragment key={transaction.id}>
+                          <tr className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center">
+                                {hasLinkedTransactions && (
+                                  <button
+                                    onClick={() => toggleTransactionExpansion(transaction.id)}
+                                    className="mr-2 p-1 hover:bg-gray-200 rounded"
+                                  >
+                                    {isTransactionExpanded ? (
+                                      <ChevronUpIcon className="h-4 w-4 text-gray-500" />
+                                    ) : (
+                                      <ChevronDownIcon className="h-4 w-4 text-gray-500" />
+                                    )}
+                                  </button>
+                                )}
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">
+                                    {transaction.name}
+                                  </div>
+                                  {transaction.description && (
+                                    <div className="text-sm text-gray-500 truncate max-w-xs">
+                                      {transaction.description}
+                                    </div>
+                                  )}
+                                  <div className="flex items-center mt-1">
+                                    {transaction.category_icon && (
+                                      <span className="mr-1 text-sm">{transaction.category_icon}</span>
+                                    )}
+                                    <span className="text-xs text-gray-500">
+                                      {transaction.category_name}
+                                    </span>
+                                    {hasLinkedTransactions && (
+                                      <span className="ml-2 text-xs text-primary-600">
+                                        ({transaction.linkedTransactions?.length || 0} payments)
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                            <div className="flex items-center mt-1">
-                              {transaction.category_icon && (
-                                <span className="mr-1 text-sm">{transaction.category_icon}</span>
-                              )}
-                              <span className="text-xs text-gray-500">
-                                {transaction.category_name}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
+                            </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                             transaction.type === 'income' ? 'bg-success-100 text-success-800' :
@@ -190,8 +223,46 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                             Remove
                           </button>
                         </td>
-                      </tr>
-                    ))}
+                          </tr>
+                          
+                          {/* Linked Transactions Row */}
+                          {isTransactionExpanded && hasLinkedTransactions && (
+                            <tr>
+                              <td colSpan={5} className="px-6 py-4 bg-gray-50">
+                                <div className="space-y-3">
+                                  <h4 className="text-sm font-medium text-gray-900">
+                                    Recent Payments
+                                  </h4>
+                                  <div className="space-y-2">
+                                    {transaction.linkedTransactions!.slice(0, 5).map((linkedTransaction) => (
+                                      <div key={linkedTransaction.id} className="flex items-center justify-between py-2 px-3 bg-white rounded border">
+                                        <div className="flex items-center space-x-3">
+                                          <div className="text-sm">
+                                            <div className="font-medium text-gray-900">{linkedTransaction.name}</div>
+                                            <div className="text-gray-500">
+                                              {new Date(linkedTransaction.createdAt).toLocaleDateString()}
+                                              {linkedTransaction.description && ` • ${linkedTransaction.description}`}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <div className={`text-sm font-medium ${getTypeColor(linkedTransaction.type)}`}>
+                                          {formatCurrency(linkedTransaction.amount)}
+                                        </div>
+                                      </div>
+                                    ))}
+                                    {transaction.linkedTransactions!.length > 5 && (
+                                      <div className="text-sm text-gray-500 text-center py-2">
+                                        ... and {transaction.linkedTransactions!.length - 5} more payments
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

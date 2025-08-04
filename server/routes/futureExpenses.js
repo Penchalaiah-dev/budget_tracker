@@ -21,7 +21,8 @@ const transformFutureExpense = (row) => {
     savedAmount: row.savedAmount,
     progressPercentage: row.progressPercentage,
     remainingAmount: row.remainingAmount,
-    monthsRemaining: row.monthsRemaining
+    monthsRemaining: row.monthsRemaining,
+    linkedTransactions: row.linkedTransactions
   };
 };
 
@@ -33,7 +34,39 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       WHERE user_id = $1 
       ORDER BY payment_date ASC
     `, [req.user.id]);
+
+    // Get linked transactions for each future expense
+    const linkedTransactionsResult = await pool.query(`
+      SELECT t.*, c.name as category_name, c.icon as category_icon, c.color as category_color
+      FROM transactions t
+      LEFT JOIN categories c ON t.category_id = c.id
+      WHERE t.user_id = $1 AND t.future_expenses_id IS NOT NULL
+      ORDER BY t.created_at DESC
+    `, [req.user.id]);
     
+    // Group linked transactions by future expense ID
+    const transactionsByExpense = {};
+    linkedTransactionsResult.rows.forEach(transaction => {
+      if (!transactionsByExpense[transaction.future_expenses_id]) {
+        transactionsByExpense[transaction.future_expenses_id] = [];
+      }
+      transactionsByExpense[transaction.future_expenses_id].push({
+        id: transaction.id,
+        userId: transaction.user_id,
+        dateKey: transaction.date_key,
+        type: transaction.type,
+        categoryId: transaction.category_id,
+        name: transaction.name,
+        amount: parseFloat(transaction.amount),
+        description: transaction.description,
+        createdAt: transaction.created_at,
+        updatedAt: transaction.updated_at,
+        category_name: transaction.category_name,
+        category_icon: transaction.category_icon,
+        category_color: transaction.category_color
+      });
+    });
+
     // Calculate progress for each expense
     const futureExpenses = result.rows.map(expense => {
       const startDate = new Date(expense.start_date);
@@ -52,7 +85,8 @@ router.get('/', authenticateJWT, async (req, res, next) => {
         savedAmount,
         progressPercentage: Math.round(progressPercentage * 100) / 100,
         remainingAmount: Math.max(0, expense.total_amount - savedAmount),
-        monthsRemaining: Math.max(0, totalMonths - progressMonths)
+        monthsRemaining: Math.max(0, totalMonths - progressMonths),
+        linkedTransactions: transactionsByExpense[expense.id] || []
       };
       
       return transformFutureExpense(expenseWithProgress);

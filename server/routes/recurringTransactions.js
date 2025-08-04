@@ -15,6 +15,38 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       WHERE rt.user_id = $1
       ORDER BY rt.day_of_month ASC
     `, [req.user.id]);
+
+    // Get linked transactions for each recurring transaction
+    const linkedTransactionsResult = await pool.query(`
+      SELECT t.*, c.name as category_name, c.icon as category_icon, c.color as category_color
+      FROM transactions t
+      LEFT JOIN categories c ON t.category_id = c.id
+      WHERE t.user_id = $1 AND t.recurring_expenses_id IS NOT NULL
+      ORDER BY t.created_at DESC
+    `, [req.user.id]);
+
+    // Group linked transactions by recurring transaction ID
+    const transactionsByRecurring = {};
+    linkedTransactionsResult.rows.forEach(transaction => {
+      if (!transactionsByRecurring[transaction.recurring_expenses_id]) {
+        transactionsByRecurring[transaction.recurring_expenses_id] = [];
+      }
+      transactionsByRecurring[transaction.recurring_expenses_id].push({
+        id: transaction.id,
+        userId: transaction.user_id,
+        dateKey: transaction.date_key,
+        type: transaction.type,
+        categoryId: transaction.category_id,
+        name: transaction.name,
+        amount: parseFloat(transaction.amount),
+        description: transaction.description,
+        createdAt: transaction.created_at,
+        updatedAt: transaction.updated_at,
+        category_name: transaction.category_name,
+        category_icon: transaction.category_icon,
+        category_color: transaction.category_color
+      });
+    });
     
     // Map database fields to frontend expected format
     const recurringTransactions = result.rows.map(row => ({
@@ -25,12 +57,21 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       name: row.name,
       amount: parseFloat(row.amount),
       dayOfMonth: row.day_of_month,
+      paymentType: row.payment_type || 'manual',
       description: row.description,
       isActive: row.is_active,
       createdAt: row.created_at,
+      category: {
+        id: row.category_id,
+        name: row.category_name,
+        icon: row.category_icon,
+        color: row.category_color
+      },
+      // Keep these for backward compatibility
       category_name: row.category_name,
       category_icon: row.category_icon,
-      category_color: row.category_color
+      category_color: row.category_color,
+      linkedTransactions: transactionsByRecurring[row.id] || []
     }));
     
     res.json({

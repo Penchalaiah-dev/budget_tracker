@@ -8,19 +8,21 @@ import {
   setFilters,
   clearFilters
 } from '../store/slices/transactionSlice';
+import { fetchRecurringTransactions } from '../store/slices/recurringTransactionSlice';
+import { fetchFutureExpenses } from '../store/slices/futureExpenseSlice';
 import { Transaction, CreateTransactionData, TransactionFilters } from '../types';
 import { formatCurrency } from '../utils/helpers';
-import { PlusIcon, BanknotesIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 
 import TransactionForm from '../components/Forms/TransactionForm';
 import TransactionList from '../components/Forms/TransactionList';
 import TransactionFiltersComponent from '../components/Forms/TransactionFilters';
-import QuickAddSelection from '../components/Forms/QuickAddSelection';
+import QuickAddFutureExpense from '../components/Forms/QuickAddFutureExpense';
+import QuickAddRecurringTransaction from '../components/Forms/QuickAddRecurringTransaction';
 import RecurringTransactionsPane from '../components/Forms/RecurringTransactionsPane';
 import FutureExpensesPane from '../components/Forms/FutureExpensesPane';
 import Modal from '../components/Common/Modal';
 import ConfirmationModal from '../components/Common/ConfirmationModal';
-import LoadingSpinner from '../components/Common/LoadingSpinner';
 
 const MonthlyTrackerPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -32,14 +34,28 @@ const MonthlyTrackerPage: React.FC = () => {
     filters 
   } = useAppSelector((state) => state.transactions);
 
+  const { 
+    items: recurringTransactions, 
+    loading: recurringLoading 
+  } = useAppSelector((state) => state.recurringTransactions);
+
+  const { 
+    items: futureExpenses, 
+    loading: futureExpensesLoading 
+  } = useAppSelector((state) => state.futureExpenses);
+
   const [showForm, setShowForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   
-  // Quick add selection modal
-  const [showQuickAddSelection, setShowQuickAddSelection] = useState(false);
+  // Quick add selection modals
+  const [showFutureGoalSelection, setShowFutureGoalSelection] = useState(false);
+  const [showRecurringSelection, setShowRecurringSelection] = useState(false);
+  
+  // Filter visibility
+  const [showFilters, setShowFilters] = useState(false);
 
   // Set default filters to current month
   useEffect(() => {
@@ -63,6 +79,12 @@ const MonthlyTrackerPage: React.FC = () => {
       filters 
     }));
   }, [dispatch, currentPage, filters]);
+
+  // Load recurring transactions and future expenses on component mount
+  useEffect(() => {
+    dispatch(fetchRecurringTransactions());
+    dispatch(fetchFutureExpenses());
+  }, [dispatch]);
 
   // Calculate summary from current transactions
   const summary = React.useMemo(() => {
@@ -161,17 +183,56 @@ const MonthlyTrackerPage: React.FC = () => {
   };
 
   // Quick add handlers
-  const handleQuickAddSelection = async (selectedRecurring: number[], selectedFutureExpenses: number[]) => {
+  const handleFutureGoalSelection = async (selectedFutureExpenses: number[]) => {
     try {
-      // TODO: Implement API call to add selected items to current month
-      console.log('Selected recurring:', selectedRecurring);
-      console.log('Selected future expenses:', selectedFutureExpenses);
+      const response = await fetch('/api/transactions/bulk-future-goals', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+        },
+        body: JSON.stringify({ futureExpenseIds: selectedFutureExpenses }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to add future goal contributions');
+      }
+
+      const result = await response.json();
+      console.log(result.message);
       
-      setShowQuickAddSelection(false);
+      setShowFutureGoalSelection(false);
+      // Refresh transactions list and future expenses
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+      dispatch(fetchFutureExpenses());
+    } catch (error) {
+      console.error('Failed to add selected future goals:', error);
+    }
+  };
+
+  const handleRecurringSelection = async (selectedRecurring: number[]) => {
+    try {
+      const response = await fetch('/api/transactions/bulk-recurring', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+        },
+        body: JSON.stringify({ recurringTransactionIds: selectedRecurring }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to add recurring transactions');
+      }
+
+      const result = await response.json();
+      console.log(result.message);
+      
+      setShowRecurringSelection(false);
       // Refresh transactions list
       dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
     } catch (error) {
-      console.error('Failed to add selected items:', error);
+      console.error('Failed to add selected recurring transactions:', error);
     }
   };
 
@@ -228,29 +289,19 @@ const MonthlyTrackerPage: React.FC = () => {
               Add Transaction
             </button>
             
-            <div className="relative group">
-              <button className="btn-secondary">
-                Quick Add
-                <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              
-              <div className="absolute right-0 top-full mt-1 w-64 bg-white rounded-lg shadow-lg border border-gray-200 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-10">
-                <div className="py-2">
-                  <button
-                    onClick={() => setShowQuickAddSelection(true)}
-                    className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center"
-                  >
-                    <div className="h-4 w-4 mr-3 text-primary-500 flex items-center">✓</div>
-                    <div>
-                      <div className="font-medium">Quick Add Selection</div>
-                      <div className="text-xs text-gray-500">Select from existing recurring & goals</div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <button
+              onClick={() => setShowFutureGoalSelection(true)}
+              className="btn-secondary mr-2"
+            >
+              Select Future Goal
+            </button>
+            
+            <button
+              onClick={() => setShowRecurringSelection(true)}
+              className="btn-secondary"
+            >
+              Select Recurring
+            </button>
           </div>
         </div>
       </div>
@@ -326,25 +377,27 @@ const MonthlyTrackerPage: React.FC = () => {
 
       {/* Recurring Transactions Pane */}
       <RecurringTransactionsPane
-        recurringTransactions={[]} // TODO: Get from Redux store
-        loading={loading}
+        recurringTransactions={recurringTransactions}
+        loading={recurringLoading}
         onAddToMonth={handleAddToMonth}
         onRemoveFromMonth={handleRemoveFromMonth}
       />
 
       {/* Future Expenses Pane */}
       <FutureExpensesPane
-        futureExpenses={[]} // TODO: Get from Redux store
-        loading={loading}
+        futureExpenses={futureExpenses}
+        loading={futureExpensesLoading}
         onAddMonthlyContribution={handleAddMonthlyContribution}
       />
 
       {/* Filters */}
-      <TransactionFiltersComponent
-        filters={filters}
-        onFiltersChange={handleFiltersChange}
-        onClear={handleClearFilters}
-      />
+      {showFilters && (
+        <TransactionFiltersComponent
+          filters={filters}
+          onFiltersChange={handleFiltersChange}
+          onClear={handleClearFilters}
+        />
+      )}
 
       {/* Transaction List */}
       <div className="space-y-4">
@@ -352,6 +405,13 @@ const MonthlyTrackerPage: React.FC = () => {
           <h2 className="text-lg font-medium text-gray-900">
             Transactions {pagination && `(${pagination.total} total)`}
           </h2>
+          <button
+            onClick={() => setShowFilters(!showFilters)}
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+            title="Toggle Filters"
+          >
+            <AdjustmentsHorizontalIcon className="h-5 w-5" />
+          </button>
         </div>
 
         <TransactionList
@@ -460,19 +520,33 @@ const MonthlyTrackerPage: React.FC = () => {
         variant="danger"
       />
 
-      {/* Quick Add Selection Modal */}
+      {/* Future Goal Selection Modal */}
       <Modal
-        isOpen={showQuickAddSelection}
-        onClose={() => setShowQuickAddSelection(false)}
-        title="Quick Add Selection"
+        isOpen={showFutureGoalSelection}
+        onClose={() => setShowFutureGoalSelection(false)}
+        title="Select Future Goal"
         size="xl"
       >
-        <QuickAddSelection
-          recurringTransactions={[]} // TODO: Get from Redux store
-          futureExpenses={[]} // TODO: Get from Redux store
-          loading={loading}
-          onSubmit={handleQuickAddSelection}
-          onCancel={() => setShowQuickAddSelection(false)}
+        <QuickAddFutureExpense
+          futureExpenses={futureExpenses}
+          loading={futureExpensesLoading}
+          onSubmit={handleFutureGoalSelection}
+          onCancel={() => setShowFutureGoalSelection(false)}
+        />
+      </Modal>
+
+      {/* Recurring Selection Modal */}
+      <Modal
+        isOpen={showRecurringSelection}
+        onClose={() => setShowRecurringSelection(false)}
+        title="Select Recurring"
+        size="xl"
+      >
+        <QuickAddRecurringTransaction
+          recurringTransactions={recurringTransactions}
+          loading={recurringLoading}
+          onSubmit={handleRecurringSelection}
+          onCancel={() => setShowRecurringSelection(false)}
         />
       </Modal>
     </div>

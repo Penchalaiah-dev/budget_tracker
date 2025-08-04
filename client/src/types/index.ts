@@ -28,6 +28,8 @@ export interface Transaction {
   category_name?: string;
   category_icon?: string;
   category_color?: string;
+  futureExpensesId?: number;
+  recurringExpensesId?: number;
 }
 
 export interface FutureExpense {
@@ -44,6 +46,7 @@ export interface FutureExpense {
   progressPercentage?: number;
   remainingAmount?: number;
   monthsRemaining?: number;
+  linkedTransactions?: Transaction[];
 }
 
 export interface RecurringTransaction {
@@ -58,10 +61,12 @@ export interface RecurringTransaction {
   description?: string;
   isActive: boolean;
   createdAt: string;
+  category?: Category;
   category_name?: string;
   category_icon?: string;
   category_color?: string;
   isAddedToCurrentMonth?: boolean;
+  linkedTransactions?: Transaction[];
 }
 
 export interface DashboardSummary {

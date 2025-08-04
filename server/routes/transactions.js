@@ -20,7 +20,9 @@ const transformTransaction = (row) => {
     updatedAt: row.updated_at,
     category_name: row.category_name,
     category_icon: row.category_icon,
-    category_color: row.category_color
+    category_color: row.category_color,
+    futureExpensesId: row.future_expenses_id,
+    recurringExpensesId: row.recurring_expenses_id
   };
 };
 
@@ -213,6 +215,160 @@ router.delete('/:id', authenticateJWT, async (req, res, next) => {
     }
     
     res.json({ message: 'Transaction deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Bulk add future expense contributions
+router.post('/bulk-future-goals', authenticateJWT, async (req, res, next) => {
+  try {
+    const { futureExpenseIds } = req.body;
+    
+    if (!futureExpenseIds || !Array.isArray(futureExpenseIds) || futureExpenseIds.length === 0) {
+      return res.status(400).json({ error: 'futureExpenseIds array is required' });
+    }
+
+    const client = await pool.connect();
+    
+    try {
+      await client.query('BEGIN');
+      
+      // Get Future Goal category or create it
+      let futureGoalCategory = await client.query(
+        'SELECT id FROM categories WHERE name = $1 AND type = $2',
+        ['Future Goal', 'investment']
+      );
+      
+      if (futureGoalCategory.rows.length === 0) {
+        futureGoalCategory = await client.query(
+          'INSERT INTO categories (name, type, icon, color) VALUES ($1, $2, $3, $4) RETURNING id',
+          ['Future Goal', 'investment', '🎯', '#10B981']
+        );
+      }
+      
+      const categoryId = futureGoalCategory.rows[0].id;
+      const today = new Date().toISOString().split('T')[0];
+      const currentDateKey = today.replace(/-/g, '');
+      
+      // Get future expenses details
+      const futureExpenses = await client.query(
+        'SELECT * FROM future_expenses WHERE id = ANY($1) AND user_id = $2',
+        [futureExpenseIds, req.user.id]
+      );
+      
+      const createdTransactions = [];
+      
+      for (const expense of futureExpenses.rows) {
+        // Calculate monthly contribution
+        const startDate = new Date(expense.start_date);
+        const paymentDate = new Date(expense.payment_date);
+        const monthsDiff = Math.ceil((paymentDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24 * 30));
+        const monthlyContribution = expense.total_amount / Math.max(1, monthsDiff);
+        
+        // Create transaction
+        const transactionResult = await client.query(`
+          INSERT INTO transactions (user_id, date_key, type, category_id, name, amount, description, future_expenses_id)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          RETURNING *
+        `, [
+          req.user.id,
+          currentDateKey,
+          'investment',
+          categoryId,
+          expense.name,
+          monthlyContribution,
+          `Monthly contribution towards ${expense.name} future goal`,
+          expense.id
+        ]);
+        
+        // Update contributed amount in future_expenses
+        await client.query(
+          'UPDATE future_expenses SET contributed_amount = contributed_amount + $1 WHERE id = $2',
+          [monthlyContribution, expense.id]
+        );
+        
+        createdTransactions.push(transformTransaction(transactionResult.rows[0]));
+      }
+      
+      await client.query('COMMIT');
+      
+      res.json({ 
+        message: `Successfully added ${createdTransactions.length} future goal contributions`,
+        transactions: createdTransactions
+      });
+      
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Bulk add recurring transactions
+router.post('/bulk-recurring', authenticateJWT, async (req, res, next) => {
+  try {
+    const { recurringTransactionIds } = req.body;
+    
+    if (!recurringTransactionIds || !Array.isArray(recurringTransactionIds) || recurringTransactionIds.length === 0) {
+      return res.status(400).json({ error: 'recurringTransactionIds array is required' });
+    }
+
+    const client = await pool.connect();
+    
+    try {
+      await client.query('BEGIN');
+      
+      const today = new Date().toISOString().split('T')[0];
+      const currentDateKey = today.replace(/-/g, '');
+      
+      // Get recurring transactions details
+      const recurringTransactions = await client.query(
+        'SELECT * FROM recurring_transactions WHERE id = ANY($1) AND user_id = $2 AND is_active = true',
+        [recurringTransactionIds, req.user.id]
+      );
+      
+      const createdTransactions = [];
+      
+      for (const recurring of recurringTransactions.rows) {
+        // Create transaction
+        const transactionResult = await client.query(`
+          INSERT INTO transactions (user_id, date_key, type, category_id, name, amount, description, recurring_expenses_id)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          RETURNING *
+        `, [
+          req.user.id,
+          currentDateKey,
+          recurring.type,
+          recurring.category_id,
+          recurring.name,
+          recurring.amount,
+          recurring.description ? `${recurring.description} (Recurring)` : 'Recurring transaction',
+          recurring.id
+        ]);
+        
+        createdTransactions.push(transformTransaction(transactionResult.rows[0]));
+      }
+      
+      await client.query('COMMIT');
+      
+      res.json({ 
+        message: `Successfully added ${createdTransactions.length} recurring transactions`,
+        transactions: createdTransactions
+      });
+      
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    
   } catch (error) {
     next(error);
   }
