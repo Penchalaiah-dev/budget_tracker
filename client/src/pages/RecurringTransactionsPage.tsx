@@ -38,7 +38,7 @@ const RecurringTransactionsPage: React.FC = () => {
 
   // Load recurring transactions on component mount
   useEffect(() => {
-    dispatch(fetchRecurringTransactions());
+    dispatch(fetchRecurringTransactions(undefined));
   }, [dispatch]);
 
   // Calculate summary statistics
@@ -123,7 +123,7 @@ const RecurringTransactionsPage: React.FC = () => {
     try {
       await dispatch(toggleRecurringTransaction(transactionId)).unwrap();
       // Refresh the list
-      dispatch(fetchRecurringTransactions());
+      dispatch(fetchRecurringTransactions(undefined));
     } catch (error) {
       // Error is handled by the slice
     }
@@ -139,7 +139,7 @@ const RecurringTransactionsPage: React.FC = () => {
       setShowForm(false);
       setEditingTransaction(null);
       // Refresh the list
-      dispatch(fetchRecurringTransactions());
+      dispatch(fetchRecurringTransactions(undefined));
     } catch (error) {
       // Error is handled by the slice
     }
@@ -157,7 +157,7 @@ const RecurringTransactionsPage: React.FC = () => {
         setShowDeleteModal(false);
         setDeletingTransaction(null);
         // Refresh the list
-        dispatch(fetchRecurringTransactions());
+        dispatch(fetchRecurringTransactions(undefined));
       } catch (error) {
         // Error is handled by the slice
       }

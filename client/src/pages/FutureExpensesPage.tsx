@@ -30,7 +30,7 @@ const FutureExpensesPage: React.FC = () => {
 
   // Load future expenses on component mount
   useEffect(() => {
-    dispatch(fetchFutureExpenses());
+    dispatch(fetchFutureExpenses(undefined));
   }, [dispatch]);
 
   // Calculate overall summary
@@ -106,7 +106,7 @@ const FutureExpensesPage: React.FC = () => {
       setShowForm(false);
       setEditingExpense(null);
       // Refresh the list
-      dispatch(fetchFutureExpenses());
+      dispatch(fetchFutureExpenses(undefined));
     } catch (error) {
       // Error is handled by the slice
     }
@@ -124,7 +124,7 @@ const FutureExpensesPage: React.FC = () => {
         setShowDeleteModal(false);
         setDeletingExpense(null);
         // Refresh the list
-        dispatch(fetchFutureExpenses());
+        dispatch(fetchFutureExpenses(undefined));
       } catch (error) {
         // Error is handled by the slice
       }

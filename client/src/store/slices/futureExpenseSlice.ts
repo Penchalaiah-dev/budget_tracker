@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../../utils/api';
-import { FutureExpense, CreateFutureExpenseData } from '../../types';
+import { FutureExpense, CreateFutureExpenseData, TransactionFilters } from '../../types';
 import toast from 'react-hot-toast';
 
 interface FutureExpenseState {
@@ -18,9 +18,18 @@ const initialState: FutureExpenseState = {
 // Async thunks
 export const fetchFutureExpenses = createAsyncThunk(
   'futureExpenses/fetchFutureExpenses',
-  async (_, { rejectWithValue }) => {
+  async (filters: TransactionFilters | undefined, { rejectWithValue }) => {
     try {
-      const response = await api.get('/future-expenses');
+      const params = new URLSearchParams();
+      if (filters?.year) params.append('year', filters.year.toString());
+      if (filters?.month) params.append('month', filters.month.toString());
+      if (filters?.type) params.append('type', filters.type);
+      if (filters?.categoryId) params.append('categoryId', filters.categoryId.toString());
+      
+      const queryString = params.toString();
+      const url = queryString ? `/future-expenses?${queryString}` : '/future-expenses';
+      
+      const response = await api.get(url);
       return response.data.futureExpenses;
     } catch (error: any) {
       const message = error.response?.data?.error || 'Failed to fetch future expenses';
@@ -66,6 +75,28 @@ export const deleteFutureExpense = createAsyncThunk(
       return id;
     } catch (error: any) {
       const message = error.response?.data?.error || 'Failed to delete future expense';
+      return rejectWithValue(message);
+    }
+  }
+);
+
+export const fetchFutureExpensesWithLinked = createAsyncThunk(
+  'futureExpenses/fetchFutureExpensesWithLinked',
+  async (filters: TransactionFilters, { rejectWithValue }) => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.year) params.append('year', filters.year.toString());
+      if (filters.month) params.append('month', filters.month.toString());
+      if (filters.type) params.append('type', filters.type);
+      if (filters.categoryId) params.append('categoryId', filters.categoryId.toString());
+      
+      const queryString = params.toString();
+      const url = `/future-expenses/getLinkedTransactions?${queryString}`;
+      
+      const response = await api.get(url);
+      return response.data.futureExpenses;
+    } catch (error: any) {
+      const message = error.response?.data?.error || 'Failed to fetch future expenses with linked transactions';
       return rejectWithValue(message);
     }
   }
@@ -140,6 +171,21 @@ const futureExpenseSlice = createSlice({
         state.error = null;
       })
       .addCase(deleteFutureExpense.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
+      })
+      
+      // Fetch future expenses with linked transactions
+      .addCase(fetchFutureExpensesWithLinked.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchFutureExpensesWithLinked.fulfilled, (state, action) => {
+        state.loading = false;
+        state.items = action.payload;
+        state.error = null;
+      })
+      .addCase(fetchFutureExpensesWithLinked.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
       });

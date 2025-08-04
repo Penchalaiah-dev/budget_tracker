@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../../utils/api';
-import { RecurringTransaction, CreateRecurringTransactionData } from '../../types';
+import { RecurringTransaction, CreateRecurringTransactionData, TransactionFilters } from '../../types';
 import toast from 'react-hot-toast';
 
 interface RecurringTransactionState {
@@ -18,9 +18,18 @@ const initialState: RecurringTransactionState = {
 // Async thunks
 export const fetchRecurringTransactions = createAsyncThunk(
   'recurringTransactions/fetchRecurringTransactions',
-  async (_, { rejectWithValue }) => {
+  async (filters: TransactionFilters | undefined, { rejectWithValue }) => {
     try {
-      const response = await api.get('/recurring-transactions');
+      const params = new URLSearchParams();
+      if (filters?.year) params.append('year', filters.year.toString());
+      if (filters?.month) params.append('month', filters.month.toString());
+      if (filters?.type) params.append('type', filters.type);
+      if (filters?.categoryId) params.append('categoryId', filters.categoryId.toString());
+      
+      const queryString = params.toString();
+      const url = queryString ? `/recurring-transactions?${queryString}` : '/recurring-transactions';
+      
+      const response = await api.get(url);
       return response.data.recurringTransactions;
     } catch (error: any) {
       const message = error.response?.data?.error || 'Failed to fetch recurring transactions';
@@ -80,6 +89,28 @@ export const toggleRecurringTransaction = createAsyncThunk(
       return response.data.recurringTransaction;
     } catch (error: any) {
       const message = error.response?.data?.error || 'Failed to toggle recurring transaction';
+      return rejectWithValue(message);
+    }
+  }
+);
+
+export const fetchRecurringTransactionsWithLinked = createAsyncThunk(
+  'recurringTransactions/fetchRecurringTransactionsWithLinked',
+  async (filters: TransactionFilters, { rejectWithValue }) => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.year) params.append('year', filters.year.toString());
+      if (filters.month) params.append('month', filters.month.toString());
+      if (filters.type) params.append('type', filters.type);
+      if (filters.categoryId) params.append('categoryId', filters.categoryId.toString());
+      
+      const queryString = params.toString();
+      const url = `/recurring-transactions/getLinkedTransactions?${queryString}`;
+      
+      const response = await api.get(url);
+      return response.data.recurringTransactions;
+    } catch (error: any) {
+      const message = error.response?.data?.error || 'Failed to fetch recurring transactions with linked transactions';
       return rejectWithValue(message);
     }
   }
@@ -172,6 +203,21 @@ const recurringTransactionSlice = createSlice({
         state.error = null;
       })
       .addCase(toggleRecurringTransaction.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
+      })
+      
+      // Fetch recurring transactions with linked transactions
+      .addCase(fetchRecurringTransactionsWithLinked.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchRecurringTransactionsWithLinked.fulfilled, (state, action) => {
+        state.loading = false;
+        state.items = action.payload;
+        state.error = null;
+      })
+      .addCase(fetchRecurringTransactionsWithLinked.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
       });

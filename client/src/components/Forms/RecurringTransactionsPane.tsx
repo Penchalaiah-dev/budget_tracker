@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RecurringTransaction } from '../../types';
+import { RecurringTransaction, Transaction } from '../../types';
 import { formatCurrency } from '../../utils/helpers';
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon } from '@heroicons/react/24/outline';
 
@@ -8,13 +8,19 @@ interface RecurringTransactionsPaneProps {
   loading: boolean;
   onAddToMonth: (transactionId: number) => void;
   onRemoveFromMonth: (transactionId: number) => void;
+  onUpdateTransaction: (transactionId: number, newAmount: number) => void;
+  onEditTransaction: (transaction: Transaction) => void;
+  onDeleteTransaction: (transactionId: number) => void;
 }
 
 const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
   recurringTransactions,
   loading,
   onAddToMonth,
-  onRemoveFromMonth
+  onRemoveFromMonth,
+  onUpdateTransaction,
+  onEditTransaction,
+  onDeleteTransaction
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [expandedTransactions, setExpandedTransactions] = useState<number[]>([]);
@@ -27,8 +33,8 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
     );
   };
 
-  // Calculate totals for transactions added to current month
-  const addedTransactions = recurringTransactions.filter(t => t.isAddedToCurrentMonth);
+  // Calculate totals from server-filtered transactions
+  const addedTransactions = recurringTransactions;
   const totalIncome = addedTransactions
     .filter(t => t.type === 'income')
     .reduce((sum, t) => sum + t.amount, 0);
@@ -88,7 +94,7 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
     if (totalExpenses > 0) parts.push(`Expenses: ${formatCurrency(totalExpenses)}`);
     if (totalInvestments > 0) parts.push(`Investments: ${formatCurrency(totalInvestments)}`);
     
-    return parts.length > 0 ? parts.join(', ') : 'No transactions added';
+    return parts.length > 0 ? parts.join(', ') : 'No transactions for selected period';
   };
 
   return (
@@ -100,7 +106,7 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
       >
         <div className="flex-1">
           <h3 className="text-lg font-medium text-gray-900">
-            Added Recurring Transactions ({addedTransactions.length})
+            Recurring Transactions ({addedTransactions.length})
           </h3>
           <p className="text-sm text-gray-500 mt-1">
             {formatSummary()}
@@ -121,8 +127,8 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
           {addedTransactions.length === 0 ? (
             <div className="p-6 text-center">
               <div className="text-gray-400 text-4xl mb-3">🔄</div>
-              <h4 className="text-lg font-medium text-gray-900 mb-2">No recurring transactions added</h4>
-              <p className="text-gray-500">Add recurring transactions to this month to see them here.</p>
+              <h4 className="text-lg font-medium text-gray-900 mb-2">No recurring transactions found</h4>
+              <p className="text-gray-500">No recurring transactions have been executed for the selected period.</p>
             </div>
           ) : (
             <>
@@ -142,9 +148,6 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                       </th>
                       <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Amount
-                      </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Actions
                       </th>
                     </tr>
                   </thead>
@@ -213,16 +216,6 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                             {formatCurrency(transaction.amount)}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right">
-                          <button
-                            onClick={() => onRemoveFromMonth(transaction.id)}
-                            disabled={loading}
-                            className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-medium rounded-md text-red-700 bg-red-100 hover:bg-red-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            <MinusIcon className="h-3 w-3 mr-1" />
-                            Remove
-                          </button>
-                        </td>
                           </tr>
                           
                           {/* Linked Transactions Row */}
@@ -245,8 +238,19 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                                             </div>
                                           </div>
                                         </div>
-                                        <div className={`text-sm font-medium ${getTypeColor(linkedTransaction.type)}`}>
-                                          {formatCurrency(linkedTransaction.amount)}
+                                        <div className="flex items-center space-x-3">
+                                          <div className={`text-sm font-medium ${getTypeColor(linkedTransaction.type)}`}>
+                                            {formatCurrency(linkedTransaction.amount)}
+                                          </div>
+                                          <div className="flex items-center space-x-1">
+                                            <button
+                                              onClick={() => onDeleteTransaction(linkedTransaction.id)}
+                                              className="p-1 text-red-600 hover:text-red-800 hover:bg-red-100 rounded"
+                                              title="Delete Transaction"
+                                            >
+                                              <MinusIcon className="h-4 w-4" />
+                                            </button>
+                                          </div>
                                         </div>
                                       </div>
                                     ))}
@@ -306,15 +310,7 @@ const RecurringTransactionsPane: React.FC<RecurringTransactionsPaneProps> = ({
                           <span className={`text-lg font-semibold ${getTypeColor(transaction.type)}`}>
                             {formatCurrency(transaction.amount)}
                           </span>
-                          
-                          <button
-                            onClick={() => onRemoveFromMonth(transaction.id)}
-                            disabled={loading}
-                            className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-medium rounded-md text-red-700 bg-red-100 hover:bg-red-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            <MinusIcon className="h-3 w-3 mr-1" />
-                            Remove
-                          </button>
+                          {/* Remove button removed as per Update 6 requirements */}
                         </div>
                       </div>
                     </div>

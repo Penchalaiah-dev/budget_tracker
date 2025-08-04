@@ -28,6 +28,8 @@ export const fetchTransactions = createAsyncThunk(
       
       if (params.page) queryParams.append('page', params.page.toString());
       if (params.limit) queryParams.append('limit', params.limit.toString());
+      if (params.filters?.year) queryParams.append('year', params.filters.year.toString());
+      if (params.filters?.month) queryParams.append('month', params.filters.month.toString());
       if (params.filters?.type) queryParams.append('type', params.filters.type);
       if (params.filters?.categoryId) queryParams.append('categoryId', params.filters.categoryId.toString());
       if (params.filters?.startDate) queryParams.append('startDate', params.filters.startDate);

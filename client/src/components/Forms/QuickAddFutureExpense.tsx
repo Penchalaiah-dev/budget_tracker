@@ -8,6 +8,8 @@ interface QuickAddFutureExpenseProps {
   loading: boolean;
   onSubmit: (selectedIds: number[]) => void;
   onCancel: () => void;
+  currentYear?: number;
+  currentMonth?: number;
 }
 
 const QuickAddFutureExpense: React.FC<QuickAddFutureExpenseProps> = ({
@@ -15,8 +17,39 @@ const QuickAddFutureExpense: React.FC<QuickAddFutureExpenseProps> = ({
   loading,
   onSubmit,
   onCancel,
+  currentYear,
+  currentMonth,
 }) => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  // Filter out expenses that already have contributions for the current month
+  const availableExpenses = futureExpenses.filter(expense => {
+    // If no current year/month provided, show all expenses
+    if (!currentYear || !currentMonth) {
+      return true;
+    }
+
+    // Check if expense has linked transactions for the selected month
+    if (!expense.linkedTransactions || expense.linkedTransactions.length === 0) {
+      return true; // No linked transactions, so available for selection
+    }
+
+    // Check if any linked transaction is from the current month using dateKey
+    const hasCurrentMonthTransaction = expense.linkedTransactions.some(transaction => {
+      if (transaction.dateKey) {
+        // dateKey format is YYYYMMDD
+        const year = parseInt(transaction.dateKey.substring(0, 4));
+        const month = parseInt(transaction.dateKey.substring(4, 6));
+        return year === currentYear && month === currentMonth;
+      }
+      // Fallback to createdAt if dateKey is not available
+      const transactionDate = new Date(transaction.createdAt);
+      return transactionDate.getFullYear() === currentYear && 
+             transactionDate.getMonth() + 1 === currentMonth;
+    });
+
+    return !hasCurrentMonthTransaction; // Only show if no transaction for current month
+  });
 
   const handleToggleSelection = (id: number) => {
     setSelectedIds(prev => 
@@ -27,10 +60,10 @@ const QuickAddFutureExpense: React.FC<QuickAddFutureExpenseProps> = ({
   };
 
   const handleSelectAll = () => {
-    if (selectedIds.length === futureExpenses.length) {
+    if (selectedIds.length === availableExpenses.length) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(futureExpenses.map(expense => expense.id));
+      setSelectedIds(availableExpenses.map(expense => expense.id));
     }
   };
 
@@ -64,26 +97,34 @@ const QuickAddFutureExpense: React.FC<QuickAddFutureExpenseProps> = ({
         <p className="text-sm text-gray-600">
           Select future expenses to add monthly contributions to your current transactions
         </p>
-        {futureExpenses.length > 0 && (
+        {availableExpenses.length > 0 && (
           <button
             onClick={handleSelectAll}
             className="text-sm text-primary-600 hover:text-primary-700"
           >
-            {selectedIds.length === futureExpenses.length ? 'Deselect All' : 'Select All'}
+            {selectedIds.length === availableExpenses.length ? 'Deselect All' : 'Select All'}
           </button>
         )}
       </div>
 
-      {futureExpenses.length === 0 ? (
+      {availableExpenses.length === 0 ? (
         <div className="text-center py-8">
-          <p className="text-gray-500">No future expenses found.</p>
+          <p className="text-gray-500">
+            {futureExpenses.length === 0 
+              ? "No future expenses found." 
+              : "All future expenses have already been added for this month."
+            }
+          </p>
           <p className="text-sm text-gray-400 mt-1">
-            Create future expenses first to add monthly contributions.
+            {futureExpenses.length === 0 
+              ? "Create future expenses first to add monthly contributions."
+              : "Future expenses can only be added once per month."
+            }
           </p>
         </div>
       ) : (
         <div className="space-y-3 max-h-96 overflow-y-auto">
-          {futureExpenses.map((expense) => {
+          {availableExpenses.map((expense) => {
             const isSelected = selectedIds.includes(expense.id);
             const monthlyContribution = calculateMonthlyContribution(expense);
             const progressPercentage = getProgressPercentage(expense);
@@ -166,7 +207,7 @@ const QuickAddFutureExpense: React.FC<QuickAddFutureExpenseProps> = ({
 
       <div className="flex items-center justify-between pt-4 border-t border-gray-200">
         <div className="text-sm text-gray-600">
-          {selectedIds.length} of {futureExpenses.length} future expenses selected
+          {selectedIds.length} of {availableExpenses.length} available future expenses selected
         </div>
         <div className="flex space-x-3">
           <button

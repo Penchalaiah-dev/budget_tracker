@@ -75,7 +75,7 @@ const TransactionFiltersComponent: React.FC<TransactionFiltersProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Year Filter */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -146,31 +146,6 @@ const TransactionFiltersComponent: React.FC<TransactionFiltersProps> = ({
           </select>
         </div>
 
-        {/* Start Date Filter */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Start Date
-          </label>
-          <input
-            type="date"
-            value={localFilters.startDate || ''}
-            onChange={(e) => handleFilterChange('startDate', e.target.value || undefined)}
-            className="input-field text-sm"
-          />
-        </div>
-
-        {/* End Date Filter */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            End Date
-          </label>
-          <input
-            type="date"
-            value={localFilters.endDate || ''}
-            onChange={(e) => handleFilterChange('endDate', e.target.value || undefined)}
-            className="input-field text-sm"
-          />
-        </div>
       </div>
 
       {hasActiveFilters && (

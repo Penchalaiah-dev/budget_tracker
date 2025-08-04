@@ -8,11 +8,11 @@ import {
   setFilters,
   clearFilters
 } from '../store/slices/transactionSlice';
-import { fetchRecurringTransactions } from '../store/slices/recurringTransactionSlice';
-import { fetchFutureExpenses } from '../store/slices/futureExpenseSlice';
+import { fetchRecurringTransactions, fetchRecurringTransactionsWithLinked } from '../store/slices/recurringTransactionSlice';
+import { fetchFutureExpenses, fetchFutureExpensesWithLinked } from '../store/slices/futureExpenseSlice';
 import { Transaction, CreateTransactionData, TransactionFilters } from '../types';
 import { formatCurrency } from '../utils/helpers';
-import { PlusIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, AdjustmentsHorizontalIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 
 import TransactionForm from '../components/Forms/TransactionForm';
 import TransactionList from '../components/Forms/TransactionList';
@@ -39,6 +39,62 @@ const MonthlyTrackerPage: React.FC = () => {
     loading: recurringLoading 
   } = useAppSelector((state) => state.recurringTransactions);
 
+  // Store for unfiltered recurring transactions (for QuickAdd modal)
+  const [allRecurringTransactions, setAllRecurringTransactions] = useState<any[]>([]);
+  const [loadingAllRecurring, setLoadingAllRecurring] = useState(false);
+
+  // Store for unfiltered future expenses (for QuickAdd modal)
+  const [allFutureExpenses, setAllFutureExpenses] = useState<any[]>([]);
+  const [loadingAllFutureExpenses, setLoadingAllFutureExpenses] = useState(false);
+
+  // Fetch all recurring transactions (unfiltered) for QuickAdd modal
+  const fetchAllRecurringTransactions = async () => {
+    setLoadingAllRecurring(true);
+    try {
+      const response = await fetch('/api/recurring-transactions', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch all recurring transactions');
+      }
+
+      const result = await response.json();
+      setAllRecurringTransactions(result.recurringTransactions || []);
+    } catch (error) {
+      console.error('Failed to fetch all recurring transactions:', error);
+      setAllRecurringTransactions([]);
+    } finally {
+      setLoadingAllRecurring(false);
+    }
+  };
+
+  // Fetch all future expenses (unfiltered) for QuickAdd modal
+  const fetchAllFutureExpenses = async () => {
+    setLoadingAllFutureExpenses(true);
+    try {
+      const response = await fetch('/api/future-expenses', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch all future expenses');
+      }
+
+      const result = await response.json();
+      setAllFutureExpenses(result.futureExpenses || []);
+    } catch (error) {
+      console.error('Failed to fetch all future expenses:', error);
+      setAllFutureExpenses([]);
+    } finally {
+      setLoadingAllFutureExpenses(false);
+    }
+  };
+
   const { 
     items: futureExpenses, 
     loading: futureExpensesLoading 
@@ -56,6 +112,26 @@ const MonthlyTrackerPage: React.FC = () => {
   
   // Filter visibility
   const [showFilters, setShowFilters] = useState(false);
+  
+  // Add Transaction dropdown visibility
+  const [showAddDropdown, setShowAddDropdown] = useState(false);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (showAddDropdown && !target.closest('.add-transaction-dropdown')) {
+        setShowAddDropdown(false);
+      }
+    };
+
+    if (showAddDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }
+  }, [showAddDropdown]);
 
   // Set default filters to current month
   useEffect(() => {
@@ -80,35 +156,104 @@ const MonthlyTrackerPage: React.FC = () => {
     }));
   }, [dispatch, currentPage, filters]);
 
-  // Load recurring transactions and future expenses on component mount
+  // Load recurring transactions and future expenses when filters change
   useEffect(() => {
-    dispatch(fetchRecurringTransactions());
-    dispatch(fetchFutureExpenses());
-  }, [dispatch]);
+    // Check if we have year and month filters to use the new linked APIs
+    if (filters.year && filters.month) {
+      // Use getLinkedTransactions endpoints that include linked transactions for the filtered period
+      dispatch(fetchRecurringTransactionsWithLinked(filters));
+      dispatch(fetchFutureExpensesWithLinked(filters));
+    } else {
+      // Fallback to old APIs for backward compatibility
+      dispatch(fetchRecurringTransactions(filters));
+      dispatch(fetchFutureExpenses(filters));
+    }
+  }, [dispatch, filters]);
 
-  // Calculate summary from current transactions
+  // Calculate summary from current transactions, recurring transactions, and future expenses
   const summary = React.useMemo(() => {
     const safeAmount = (amount: any): number => {
       const num = Number(amount);
       return isNaN(num) || !isFinite(num) ? 0 : num;
     };
 
-    const income = transactions
+    // Calculate from direct transactions
+    const transactionIncome = transactions
       .filter(t => t.type === 'income')
       .reduce((sum, t) => sum + safeAmount(t.amount), 0);
     
-    const expenses = transactions
+    const transactionExpenses = transactions
       .filter(t => t.type === 'expense')
       .reduce((sum, t) => sum + safeAmount(t.amount), 0);
     
-    const investments = transactions
+    const transactionInvestments = transactions
       .filter(t => t.type === 'investment')
       .reduce((sum, t) => sum + safeAmount(t.amount), 0);
 
+    // Calculate from recurring transactions (linked transactions for selected month)
+    const recurringIncome = recurringTransactions
+      .filter(rt => rt.linkedTransactions && rt.linkedTransactions.length > 0)
+      .reduce((sum, rt) => {
+        const linkedIncome = rt.linkedTransactions!
+          .filter(t => t.type === 'income')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedIncome;
+      }, 0);
+
+    const recurringExpenses = recurringTransactions
+      .filter(rt => rt.linkedTransactions && rt.linkedTransactions.length > 0)
+      .reduce((sum, rt) => {
+        const linkedExpenses = rt.linkedTransactions!
+          .filter(t => t.type === 'expense')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedExpenses;
+      }, 0);
+
+    const recurringInvestments = recurringTransactions
+      .filter(rt => rt.linkedTransactions && rt.linkedTransactions.length > 0)
+      .reduce((sum, rt) => {
+        const linkedInvestments = rt.linkedTransactions!
+          .filter(t => t.type === 'investment')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedInvestments;
+      }, 0);
+
+    // Calculate from future expenses (linked transactions for selected month)
+    const futureExpenseIncome = futureExpenses
+      .filter(fe => fe.linkedTransactions && fe.linkedTransactions.length > 0)
+      .reduce((sum, fe) => {
+        const linkedIncome = fe.linkedTransactions!
+          .filter(t => t.type === 'income')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedIncome;
+      }, 0);
+
+    const futureExpenseExpenses = futureExpenses
+      .filter(fe => fe.linkedTransactions && fe.linkedTransactions.length > 0)
+      .reduce((sum, fe) => {
+        const linkedExpenses = fe.linkedTransactions!
+          .filter(t => t.type === 'expense')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedExpenses;
+      }, 0);
+
+    const futureExpenseInvestments = futureExpenses
+      .filter(fe => fe.linkedTransactions && fe.linkedTransactions.length > 0)
+      .reduce((sum, fe) => {
+        const linkedInvestments = fe.linkedTransactions!
+          .filter(t => t.type === 'investment')
+          .reduce((tSum, t) => tSum + safeAmount(t.amount), 0);
+        return sum + linkedInvestments;
+      }, 0);
+
+    // Total calculations as per Update 4 requirements
+    const income = transactionIncome + recurringIncome + futureExpenseIncome;
+    const expenses = transactionExpenses + recurringExpenses + futureExpenseExpenses;
+    const investments = transactionInvestments + recurringInvestments + futureExpenseInvestments;
     const savings = income - expenses - investments;
 
     return { income, expenses, investments, savings };
-  }, [transactions]);
+  }, [transactions, recurringTransactions, futureExpenses]);
 
   const handleAddTransaction = () => {
     setEditingTransaction(null);
@@ -139,6 +284,12 @@ const MonthlyTrackerPage: React.FC = () => {
       setEditingTransaction(null);
       // Refresh the list
       dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+      
+      // Refresh recurring transactions and future expenses data if needed
+      if (filters.year && filters.month) {
+        dispatch(fetchRecurringTransactionsWithLinked(filters));
+        dispatch(fetchFutureExpensesWithLinked(filters));
+      }
     } catch (error) {
       // Error is handled by the slice
     }
@@ -204,7 +355,11 @@ const MonthlyTrackerPage: React.FC = () => {
       setShowFutureGoalSelection(false);
       // Refresh transactions list and future expenses
       dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
-      dispatch(fetchFutureExpenses());
+      if (filters.year && filters.month) {
+        dispatch(fetchFutureExpensesWithLinked(filters));
+      } else {
+        dispatch(fetchFutureExpenses(filters));
+      }
     } catch (error) {
       console.error('Failed to add selected future goals:', error);
     }
@@ -258,14 +413,81 @@ const MonthlyTrackerPage: React.FC = () => {
     }
   };
 
-  const handleAddMonthlyContribution = async (expenseId: number) => {
+  const handleEditRecurringTransaction = (transaction: Transaction) => {
+    setEditingTransaction(transaction);
+    setShowForm(true);
+  };
+
+  const handleDeleteRecurringTransaction = async (transactionId: number) => {
     try {
-      // TODO: Implement API call to add monthly contribution for future expense
-      console.log('Add monthly contribution for expense:', expenseId);
+      await dispatch(deleteTransaction(transactionId)).unwrap();
+      // Refresh recurring transactions data
+      if (filters.year && filters.month) {
+        dispatch(fetchRecurringTransactionsWithLinked(filters));
+      }
+    } catch (error) {
+      console.error('Failed to delete recurring transaction:', error);
+    }
+  };
+
+  const handleUpdateRecurringTransaction = async (transactionId: number, newAmount: number) => {
+    try {
+      // TODO: Implement API call to update recurring transaction amount for current month
+      console.log('Update recurring transaction:', transactionId, 'to amount:', newAmount);
       // Refresh transactions list
       dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
     } catch (error) {
-      console.error('Failed to add monthly contribution:', error);
+      console.error('Failed to update recurring transaction:', error);
+    }
+  };
+
+
+  const handleEditFutureExpenseTransaction = (transaction: Transaction) => {
+    setEditingTransaction(transaction);
+    setShowForm(true);
+  };
+
+  const handleDeleteFutureExpenseTransaction = async (transactionId: number) => {
+    try {
+      await dispatch(deleteTransaction(transactionId)).unwrap();
+      // Refresh future expenses data
+      if (filters.year && filters.month) {
+        dispatch(fetchFutureExpensesWithLinked(filters));
+      }
+    } catch (error) {
+      console.error('Failed to delete future expense transaction:', error);
+    }
+  };
+
+  const handleRemoveMonthlyContribution = async (transactionId: number) => {
+    try {
+      // TODO: Implement API call to remove monthly contribution for future expense
+      console.log('Remove monthly contribution transaction:', transactionId);
+      // Refresh data
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+      if (filters.year && filters.month) {
+        dispatch(fetchFutureExpensesWithLinked(filters));
+      } else {
+        dispatch(fetchFutureExpenses(filters));
+      }
+    } catch (error) {
+      console.error('Failed to remove monthly contribution:', error);
+    }
+  };
+
+  const handleUpdateMonthlyContribution = async (transactionId: number, newAmount: number) => {
+    try {
+      // TODO: Implement API call to update monthly contribution amount
+      console.log('Update monthly contribution transaction:', transactionId, 'to amount:', newAmount);
+      // Refresh data
+      dispatch(fetchTransactions({ page: currentPage, limit: 20, filters }));
+      if (filters.year && filters.month) {
+        dispatch(fetchFutureExpensesWithLinked(filters));
+      } else {
+        dispatch(fetchFutureExpenses(filters));
+      }
+    } catch (error) {
+      console.error('Failed to update monthly contribution:', error);
     }
   };
 
@@ -275,33 +497,81 @@ const MonthlyTrackerPage: React.FC = () => {
       <div className="border-b border-gray-200 pb-4">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Monthly Tracker</h1>
+            <div className="flex items-center space-x-3">
+              <h1 className="text-2xl font-bold text-gray-900">Monthly Tracker</h1>
+              {filters.year && filters.month && (
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-primary-100 text-primary-800">
+                  {new Date(filters.year, filters.month - 1).toLocaleDateString('en-US', { 
+                    month: 'long', 
+                    year: 'numeric' 
+                  })}
+                </span>
+              )}
+            </div>
             <p className="text-sm text-gray-500">
               Track and manage your monthly transactions
             </p>
           </div>
           <div className="flex items-center space-x-3">
+            {/* Filters Button */}
             <button
-              onClick={handleAddTransaction}
-              className="btn-primary"
+              onClick={() => setShowFilters(!showFilters)}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+              title="Toggle Filters"
             >
-              <PlusIcon className="h-4 w-4 mr-2" />
-              Add Transaction
+              <AdjustmentsHorizontalIcon className="h-5 w-5" />
             </button>
             
-            <button
-              onClick={() => setShowFutureGoalSelection(true)}
-              className="btn-secondary mr-2"
-            >
-              Select Future Goal
-            </button>
-            
-            <button
-              onClick={() => setShowRecurringSelection(true)}
-              className="btn-secondary"
-            >
-              Select Recurring
-            </button>
+            {/* Combined Add Transaction Dropdown */}
+            <div className="relative add-transaction-dropdown">
+              <button
+                onClick={() => setShowAddDropdown(!showAddDropdown)}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-4 w-4 mr-2" />
+                Add Transaction
+                <ChevronDownIcon className="h-4 w-4 ml-2" />
+              </button>
+              
+              {showAddDropdown && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-md shadow-lg border border-gray-200 z-50">
+                  <div className="py-1">
+                    <button
+                      onClick={() => {
+                        handleAddTransaction();
+                        setShowAddDropdown(false);
+                      }}
+                      className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                      <PlusIcon className="h-4 w-4 mr-3" />
+                      Add Transaction
+                    </button>
+                    <button
+                      onClick={() => {
+                        fetchAllRecurringTransactions();
+                        setShowRecurringSelection(true);
+                        setShowAddDropdown(false);
+                      }}
+                      className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                      <span className="mr-3">🔄</span>
+                      Select Recurring
+                    </button>
+                    <button
+                      onClick={() => {
+                        fetchAllFutureExpenses();
+                        setShowFutureGoalSelection(true);
+                        setShowAddDropdown(false);
+                      }}
+                      className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                      <span className="mr-3">🎯</span>
+                      Select Future Goal
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -375,21 +645,6 @@ const MonthlyTrackerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Recurring Transactions Pane */}
-      <RecurringTransactionsPane
-        recurringTransactions={recurringTransactions}
-        loading={recurringLoading}
-        onAddToMonth={handleAddToMonth}
-        onRemoveFromMonth={handleRemoveFromMonth}
-      />
-
-      {/* Future Expenses Pane */}
-      <FutureExpensesPane
-        futureExpenses={futureExpenses}
-        loading={futureExpensesLoading}
-        onAddMonthlyContribution={handleAddMonthlyContribution}
-      />
-
       {/* Filters */}
       {showFilters && (
         <TransactionFiltersComponent
@@ -399,19 +654,33 @@ const MonthlyTrackerPage: React.FC = () => {
         />
       )}
 
+      {/* Recurring Transactions Pane */}
+      <RecurringTransactionsPane
+        recurringTransactions={recurringTransactions}
+        loading={recurringLoading}
+        onAddToMonth={handleAddToMonth}
+        onRemoveFromMonth={handleRemoveFromMonth}
+        onUpdateTransaction={handleUpdateRecurringTransaction}
+        onEditTransaction={handleEditRecurringTransaction}
+        onDeleteTransaction={handleDeleteRecurringTransaction}
+      />
+
+      {/* Future Expenses Pane */}
+      <FutureExpensesPane
+        futureExpenses={futureExpenses}
+        loading={futureExpensesLoading}
+        onRemoveMonthlyContribution={handleRemoveMonthlyContribution}
+        onUpdateMonthlyContribution={handleUpdateMonthlyContribution}
+        onEditTransaction={handleEditFutureExpenseTransaction}
+        onDeleteTransaction={handleDeleteFutureExpenseTransaction}
+      />
+
       {/* Transaction List */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-medium text-gray-900">
             Transactions {pagination && `(${pagination.total} total)`}
           </h2>
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-            title="Toggle Filters"
-          >
-            <AdjustmentsHorizontalIcon className="h-5 w-5" />
-          </button>
         </div>
 
         <TransactionList
@@ -528,10 +797,12 @@ const MonthlyTrackerPage: React.FC = () => {
         size="xl"
       >
         <QuickAddFutureExpense
-          futureExpenses={futureExpenses}
-          loading={futureExpensesLoading}
+          futureExpenses={allFutureExpenses}
+          loading={loadingAllFutureExpenses}
           onSubmit={handleFutureGoalSelection}
           onCancel={() => setShowFutureGoalSelection(false)}
+          currentYear={filters.year}
+          currentMonth={filters.month}
         />
       </Modal>
 
@@ -543,10 +814,12 @@ const MonthlyTrackerPage: React.FC = () => {
         size="xl"
       >
         <QuickAddRecurringTransaction
-          recurringTransactions={recurringTransactions}
-          loading={recurringLoading}
+          recurringTransactions={allRecurringTransactions}
+          loading={loadingAllRecurring}
           onSubmit={handleRecurringSelection}
           onCancel={() => setShowRecurringSelection(false)}
+          currentYear={filters.year}
+          currentMonth={filters.month}
         />
       </Modal>
     </div>

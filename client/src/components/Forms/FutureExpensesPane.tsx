@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
-import { FutureExpense } from '../../types';
+import { FutureExpense, Transaction } from '../../types';
 import { formatCurrency } from '../../utils/helpers';
-import { ChevronDownIcon, ChevronUpIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronUpIcon, MinusIcon } from '@heroicons/react/24/outline';
 
 interface FutureExpensesPaneProps {
   futureExpenses: FutureExpense[];
   loading: boolean;
-  onAddMonthlyContribution: (expenseId: number) => void;
+  onRemoveMonthlyContribution: (transactionId: number) => void;
+  onUpdateMonthlyContribution: (transactionId: number, newAmount: number) => void;
+  onEditTransaction: (transaction: Transaction) => void;
+  onDeleteTransaction: (transactionId: number) => void;
 }
 
 const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
   futureExpenses,
   loading,
-  onAddMonthlyContribution
+  onRemoveMonthlyContribution,
+  onUpdateMonthlyContribution,
+  onEditTransaction,
+  onDeleteTransaction
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [expandedExpenses, setExpandedExpenses] = useState<number[]>([]);
@@ -25,7 +31,7 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
     );
   };
 
-  // Calculate total monthly contributions
+  // Calculate total monthly contributions from server-filtered expenses
   const totalMonthlyContributions = futureExpenses.reduce((sum, expense) => sum + expense.monthlyContribution, 0);
 
   const calculateProgress = (expense: FutureExpense) => {
@@ -124,9 +130,6 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Due Date
                       </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Actions
-                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
@@ -208,22 +211,12 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                               <div className="text-xs text-red-500">Overdue</div>
                             )}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right">
-                            <button
-                              onClick={() => onAddMonthlyContribution(expense.id)}
-                              disabled={loading || progress >= 100}
-                              className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-medium rounded-md text-primary-700 bg-primary-100 hover:bg-primary-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                              <PlusIcon className="h-3 w-3 mr-1" />
-                              Add Contribution
-                            </button>
-                          </td>
                           </tr>
                           
                           {/* Linked Transactions Row */}
                           {isExpenseExpanded && hasLinkedTransactions && (
                             <tr>
-                              <td colSpan={6} className="px-6 py-4 bg-gray-50">
+                              <td colSpan={5} className="px-6 py-4 bg-gray-50">
                                 <div className="space-y-3">
                                   <h4 className="text-sm font-medium text-gray-900">
                                     Recent Contributions
@@ -240,8 +233,19 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                                             </div>
                                           </div>
                                         </div>
-                                        <div className="text-sm font-medium text-primary-600">
-                                          {formatCurrency(transaction.amount)}
+                                        <div className="flex items-center space-x-3">
+                                          <div className="text-sm font-medium text-primary-600">
+                                            {formatCurrency(transaction.amount)}
+                                          </div>
+                                          <div className="flex items-center space-x-1">
+                                            <button
+                                              onClick={() => onDeleteTransaction(transaction.id)}
+                                              className="p-1 text-red-600 hover:text-red-800 hover:bg-red-100 rounded"
+                                              title="Delete Transaction"
+                                            >
+                                              <MinusIcon className="h-4 w-4" />
+                                            </button>
+                                          </div>
                                         </div>
                                       </div>
                                     ))}
@@ -312,14 +316,6 @@ const FutureExpensesPane: React.FC<FutureExpensesPaneProps> = ({
                           </div>
                         </div>
                         
-                        <button
-                          onClick={() => onAddMonthlyContribution(expense.id)}
-                          disabled={loading || progress >= 100}
-                          className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-medium rounded-md text-primary-700 bg-primary-100 hover:bg-primary-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <PlusIcon className="h-3 w-3 mr-1" />
-                          Add Contribution
-                        </button>
                       </div>
                     </div>
                   );

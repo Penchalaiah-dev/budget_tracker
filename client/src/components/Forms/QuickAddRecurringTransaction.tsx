@@ -8,6 +8,8 @@ interface QuickAddRecurringTransactionProps {
   loading: boolean;
   onSubmit: (selectedIds: number[]) => void;
   onCancel: () => void;
+  currentYear?: number;
+  currentMonth?: number;
 }
 
 const QuickAddRecurringTransaction: React.FC<QuickAddRecurringTransactionProps> = ({
@@ -15,8 +17,39 @@ const QuickAddRecurringTransaction: React.FC<QuickAddRecurringTransactionProps> 
   loading,
   onSubmit,
   onCancel,
+  currentYear,
+  currentMonth,
 }) => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  // Filter out recurring transactions that already have transactions for the current month
+  const availableTransactions = recurringTransactions.filter(transaction => {
+    // If no current year/month provided, show all transactions
+    if (!currentYear || !currentMonth) {
+      return true;
+    }
+
+    // Check if transaction has linked transactions for the selected month
+    if (!transaction.linkedTransactions || transaction.linkedTransactions.length === 0) {
+      return true; // No linked transactions, so available for selection
+    }
+
+    // Check if any linked transaction is from the current month using dateKey
+    const hasCurrentMonthTransaction = transaction.linkedTransactions.some(linkedTransaction => {
+      if (linkedTransaction.dateKey) {
+        // dateKey format is YYYYMMDD
+        const year = parseInt(linkedTransaction.dateKey.substring(0, 4));
+        const month = parseInt(linkedTransaction.dateKey.substring(4, 6));
+        return year === currentYear && month === currentMonth;
+      }
+      // Fallback to createdAt if dateKey is not available
+      const transactionDate = new Date(linkedTransaction.createdAt);
+      return transactionDate.getFullYear() === currentYear && 
+             transactionDate.getMonth() + 1 === currentMonth;
+    });
+
+    return !hasCurrentMonthTransaction; // Only show if no transaction for current month
+  });
 
   const handleToggleSelection = (id: number) => {
     setSelectedIds(prev => 
@@ -27,10 +60,10 @@ const QuickAddRecurringTransaction: React.FC<QuickAddRecurringTransactionProps> 
   };
 
   const handleSelectAll = () => {
-    if (selectedIds.length === recurringTransactions.length) {
+    if (selectedIds.length === availableTransactions.length) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(recurringTransactions.map(transaction => transaction.id));
+      setSelectedIds(availableTransactions.map(transaction => transaction.id));
     }
   };
 
@@ -94,26 +127,34 @@ const QuickAddRecurringTransaction: React.FC<QuickAddRecurringTransactionProps> 
         <p className="text-sm text-gray-600">
           Select recurring transactions to add to your current month
         </p>
-        {recurringTransactions.length > 0 && (
+        {availableTransactions.length > 0 && (
           <button
             onClick={handleSelectAll}
             className="text-sm text-primary-600 hover:text-primary-700"
           >
-            {selectedIds.length === recurringTransactions.length ? 'Deselect All' : 'Select All'}
+            {selectedIds.length === availableTransactions.length ? 'Deselect All' : 'Select All'}
           </button>
         )}
       </div>
 
-      {recurringTransactions.length === 0 ? (
+      {availableTransactions.length === 0 ? (
         <div className="text-center py-8">
-          <p className="text-gray-500">No recurring transactions found.</p>
+          <p className="text-gray-500">
+            {recurringTransactions.length === 0 
+              ? "No recurring transactions found." 
+              : "All recurring transactions have already been added for this month."
+            }
+          </p>
           <p className="text-sm text-gray-400 mt-1">
-            Create recurring transactions first to add them to monthly tracker.
+            {recurringTransactions.length === 0 
+              ? "Create recurring transactions first to add them to monthly tracker."
+              : "Recurring transactions can only be added once per month."
+            }
           </p>
         </div>
       ) : (
         <div className="space-y-3 max-h-96 overflow-y-auto">
-          {recurringTransactions.map((transaction) => {
+          {availableTransactions.map((transaction) => {
             const isSelected = selectedIds.includes(transaction.id);
             const nextOccurrence = getNextOccurrence(transaction.dayOfMonth);
             const hasPassedThisMonth = new Date().getDate() >= transaction.dayOfMonth;
@@ -204,7 +245,7 @@ const QuickAddRecurringTransaction: React.FC<QuickAddRecurringTransactionProps> 
 
       <div className="flex items-center justify-between pt-4 border-t border-gray-200">
         <div className="text-sm text-gray-600">
-          {selectedIds.length} of {recurringTransactions.length} recurring transactions selected
+          {selectedIds.length} of {availableTransactions.length} available recurring transactions selected
         </div>
         <div className="flex space-x-3">
           <button

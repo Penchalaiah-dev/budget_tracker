@@ -8,6 +8,8 @@ const router = express.Router();
 // Get all recurring transactions for user
 router.get('/', authenticateJWT, async (req, res, next) => {
   try {
+    const { year, month } = req.query;
+    
     const result = await pool.query(`
       SELECT rt.*, c.name as category_name, c.icon as category_icon, c.color as category_color
       FROM recurring_transactions rt
@@ -17,13 +19,26 @@ router.get('/', authenticateJWT, async (req, res, next) => {
     `, [req.user.id]);
 
     // Get linked transactions for each recurring transaction
-    const linkedTransactionsResult = await pool.query(`
+    // If year and month are provided, filter transactions to that specific month for accurate filtering in QuickAddRecurringTransaction
+    let linkedTransactionsQuery = `
       SELECT t.*, c.name as category_name, c.icon as category_icon, c.color as category_color
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id
       WHERE t.user_id = $1 AND t.recurring_expenses_id IS NOT NULL
-      ORDER BY t.created_at DESC
-    `, [req.user.id]);
+    `;
+    
+    let params = [req.user.id];
+    
+    if (year && month) {
+      const startDateKey = `${year}${month.padStart(2, '0')}01`;
+      const endDateKey = `${year}${month.padStart(2, '0')}31`;
+      linkedTransactionsQuery += ` AND t.date_key >= $2 AND t.date_key <= $3`;
+      params.push(startDateKey, endDateKey);
+    }
+    
+    linkedTransactionsQuery += ` ORDER BY t.created_at DESC`;
+    
+    const linkedTransactionsResult = await pool.query(linkedTransactionsQuery, params);
 
     // Group linked transactions by recurring transaction ID
     const transactionsByRecurring = {};
@@ -231,6 +246,113 @@ router.patch('/:id/toggle', authenticateJWT, async (req, res, next) => {
     res.json({
       message: 'Recurring transaction status toggled successfully',
       recurringTransaction: mappedTransaction
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get recurring transactions with linked transactions for selected month
+router.get('/getLinkedTransactions', authenticateJWT, async (req, res, next) => {
+  try {
+    const { year, month, type, categoryId } = req.query;
+    
+    if (!year || !month) {
+      return res.status(400).json({ error: 'Year and month are required' });
+    }
+    
+    const startDateKey = `${year}${month.padStart(2, '0')}01`;
+    const endDateKey = `${year}${month.padStart(2, '0')}31`;
+    
+    // Build the linked transactions filter query
+    let linkedTransactionsQuery = `
+      SELECT t.*, c.name as category_name, c.icon as category_icon, c.color as category_color,
+             rt.id as recurring_id, rt.name as recurring_name, rt.type as recurring_type,
+             rt.amount as recurring_amount, rt.day_of_month, rt.description as recurring_description,
+             rt.is_active, rt.created_at as recurring_created_at,
+             rc.name as recurring_category_name, rc.icon as recurring_category_icon, rc.color as recurring_category_color
+      FROM transactions t
+      INNER JOIN recurring_transactions rt ON t.recurring_expenses_id = rt.id
+      LEFT JOIN categories c ON t.category_id = c.id
+      LEFT JOIN categories rc ON rt.category_id = rc.id
+      WHERE t.user_id = $1 AND t.date_key >= $2 AND t.date_key <= $3
+    `;
+    
+    let params = [req.user.id, startDateKey, endDateKey];
+    let paramCount = 3;
+    
+    // Apply filters to linked transactions only
+    if (type) {
+      paramCount++;
+      linkedTransactionsQuery += ` AND t.type = $${paramCount}`;
+      params.push(type);
+    }
+    
+    if (categoryId) {
+      paramCount++;
+      linkedTransactionsQuery += ` AND t.category_id = $${paramCount}`;
+      params.push(categoryId);
+    }
+    
+    linkedTransactionsQuery += ` ORDER BY t.date_key DESC, t.created_at DESC`;
+    
+    const result = await pool.query(linkedTransactionsQuery, params);
+    
+    // Group transactions by recurring transaction ID
+    const recurringTransactionsMap = {};
+    
+    result.rows.forEach(row => {
+      const recurringId = row.recurring_id;
+      
+      if (!recurringTransactionsMap[recurringId]) {
+        recurringTransactionsMap[recurringId] = {
+          id: row.recurring_id,
+          userId: req.user.id,
+          type: row.recurring_type,
+          categoryId: row.category_id,
+          name: row.recurring_name,
+          amount: parseFloat(row.recurring_amount),
+          dayOfMonth: row.day_of_month,
+          paymentType: 'manual',
+          description: row.recurring_description,
+          isActive: row.is_active,
+          createdAt: row.recurring_created_at,
+          category: {
+            id: row.category_id,
+            name: row.recurring_category_name,
+            icon: row.recurring_category_icon,
+            color: row.recurring_category_color
+          },
+          // Keep for backward compatibility
+          category_name: row.recurring_category_name,
+          category_icon: row.recurring_category_icon,
+          category_color: row.recurring_category_color,
+          linkedTransactions: []
+        };
+      }
+      
+      // Add the linked transaction
+      recurringTransactionsMap[recurringId].linkedTransactions.push({
+        id: row.id,
+        userId: row.user_id,
+        dateKey: row.date_key,
+        type: row.type,
+        categoryId: row.category_id,
+        name: row.name,
+        amount: parseFloat(row.amount),
+        description: row.description,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        category_name: row.category_name,
+        category_icon: row.category_icon,
+        category_color: row.category_color
+      });
+    });
+    
+    const recurringTransactions = Object.values(recurringTransactionsMap);
+    
+    res.json({
+      recurringTransactions
     });
   } catch (error) {
     next(error);

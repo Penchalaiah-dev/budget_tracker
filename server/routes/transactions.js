@@ -29,14 +29,14 @@ const transformTransaction = (row) => {
 // Get all transactions for user
 router.get('/', authenticateJWT, async (req, res, next) => {
   try {
-    const { page = 1, limit = 50, type, categoryId, startDate, endDate } = req.query;
+    const { page = 1, limit = 50, type, categoryId, startDate, endDate, year, month } = req.query;
     const offset = (page - 1) * limit;
     
     let query = `
       SELECT t.*, c.name as category_name, c.icon as category_icon, c.color as category_color
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id
-      WHERE t.user_id = $1
+      WHERE t.user_id = $1 AND t.future_expenses_id IS NULL AND t.recurring_expenses_id IS NULL
     `;
     let params = [req.user.id];
     let paramCount = 1;
@@ -65,13 +65,34 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       params.push(endDate.replace(/-/g, ''));
     }
     
+    // Add year and month filtering
+    if (year && month) {
+      const startDateKey = `${year}${month.toString().padStart(2, '0')}01`;
+      const endDateKey = `${year}${month.toString().padStart(2, '0')}31`;
+      paramCount++;
+      query += ` AND t.date_key >= $${paramCount}`;
+      params.push(startDateKey);
+      paramCount++;
+      query += ` AND t.date_key <= $${paramCount}`;
+      params.push(endDateKey);
+    } else if (year) {
+      const startDateKey = `${year}0101`;
+      const endDateKey = `${year}1231`;
+      paramCount++;
+      query += ` AND t.date_key >= $${paramCount}`;
+      params.push(startDateKey);
+      paramCount++;
+      query += ` AND t.date_key <= $${paramCount}`;
+      params.push(endDateKey);
+    }
+    
     query += ` ORDER BY t.date_key DESC, t.created_at DESC LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}`;
     params.push(limit, offset);
     
     const result = await pool.query(query, params);
     
     // Get total count for pagination
-    let countQuery = 'SELECT COUNT(*) FROM transactions WHERE user_id = $1';
+    let countQuery = 'SELECT COUNT(*) FROM transactions WHERE user_id = $1 AND future_expenses_id IS NULL AND recurring_expenses_id IS NULL';
     let countParams = [req.user.id];
     let countParamCount = 1;
     
@@ -97,6 +118,27 @@ router.get('/', authenticateJWT, async (req, res, next) => {
       countParamCount++;
       countQuery += ` AND date_key <= $${countParamCount}`;
       countParams.push(endDate.replace(/-/g, ''));
+    }
+    
+    // Add year and month filtering to count query
+    if (year && month) {
+      const startDateKey = `${year}${month.toString().padStart(2, '0')}01`;
+      const endDateKey = `${year}${month.toString().padStart(2, '0')}31`;
+      countParamCount++;
+      countQuery += ` AND date_key >= $${countParamCount}`;
+      countParams.push(startDateKey);
+      countParamCount++;
+      countQuery += ` AND date_key <= $${countParamCount}`;
+      countParams.push(endDateKey);
+    } else if (year) {
+      const startDateKey = `${year}0101`;
+      const endDateKey = `${year}1231`;
+      countParamCount++;
+      countQuery += ` AND date_key >= $${countParamCount}`;
+      countParams.push(startDateKey);
+      countParamCount++;
+      countQuery += ` AND date_key <= $${countParamCount}`;
+      countParams.push(endDateKey);
     }
     
     const countResult = await pool.query(countQuery, countParams);
@@ -282,11 +324,7 @@ router.post('/bulk-future-goals', authenticateJWT, async (req, res, next) => {
           expense.id
         ]);
         
-        // Update contributed amount in future_expenses
-        await client.query(
-          'UPDATE future_expenses SET contributed_amount = contributed_amount + $1 WHERE id = $2',
-          [monthlyContribution, expense.id]
-        );
+        // Note: contributed_amount is now calculated dynamically in future_expenses API
         
         createdTransactions.push(transformTransaction(transactionResult.rows[0]));
       }
