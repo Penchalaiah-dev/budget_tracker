@@ -24,7 +24,7 @@ function App() {
     if (token && !user && !loading) {
       dispatch(getCurrentUser());
     }
-  }, [dispatch, token, user]);
+  }, [dispatch, token, user, loading]);
 
   if (loading) {
     return (

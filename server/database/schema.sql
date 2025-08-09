@@ -70,6 +70,7 @@ CREATE TABLE recurring_transactions (
     name VARCHAR(200) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     day_of_month INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 31),
+    payment_type VARCHAR(20) DEFAULT 'manual' CHECK (payment_type IN ('scheduled', 'manual')),
     description TEXT,
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -81,6 +82,7 @@ CREATE INDEX idx_transactions_type ON transactions(type);
 CREATE INDEX idx_transactions_category ON transactions(category_id);
 CREATE INDEX idx_future_expenses_user ON future_expenses(user_id);
 CREATE INDEX idx_recurring_transactions_user ON recurring_transactions(user_id);
+CREATE INDEX idx_recurring_transactions_payment_type ON recurring_transactions(payment_type);
 CREATE INDEX idx_date_dimension_year_month ON date_dimension(year, month);
 
 -- Trigger to update updated_at timestamp
