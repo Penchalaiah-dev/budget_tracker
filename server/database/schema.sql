@@ -45,6 +45,8 @@ CREATE TABLE transactions (
     name VARCHAR(200) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     description TEXT,
+    future_expenses_id INTEGER REFERENCES future_expenses(id) ON DELETE SET NULL,
+    recurring_expenses_id INTEGER REFERENCES recurring_transactions(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -80,6 +82,8 @@ CREATE TABLE recurring_transactions (
 CREATE INDEX idx_transactions_user_date ON transactions(user_id, date_key);
 CREATE INDEX idx_transactions_type ON transactions(type);
 CREATE INDEX idx_transactions_category ON transactions(category_id);
+CREATE INDEX idx_transactions_future_expenses ON transactions(future_expenses_id);
+CREATE INDEX idx_transactions_recurring_expenses ON transactions(recurring_expenses_id);
 CREATE INDEX idx_future_expenses_user ON future_expenses(user_id);
 CREATE INDEX idx_recurring_transactions_user ON recurring_transactions(user_id);
 CREATE INDEX idx_recurring_transactions_payment_type ON recurring_transactions(payment_type);
@@ -99,3 +103,10 @@ CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
 
 CREATE TRIGGER update_transactions_updated_at BEFORE UPDATE ON transactions
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Comments for documentation
+COMMENT ON COLUMN transactions.future_expenses_id IS 'Foreign key reference to future_expenses table when transaction is created from a future expense goal';
+COMMENT ON COLUMN transactions.recurring_expenses_id IS 'Foreign key reference to recurring_transactions table when transaction is created from a recurring transaction';
+COMMENT ON COLUMN recurring_transactions.payment_type IS 'Type of payment: scheduled (automatic) or manual (user initiated)';
+COMMENT ON TABLE future_expenses IS 'Future expenses table - contributed_amount is now calculated dynamically from transactions table';
+COMMENT ON TABLE categories IS 'Categories for transactions including Future Goal for investment tracking';

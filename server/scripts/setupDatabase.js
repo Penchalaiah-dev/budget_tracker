@@ -114,7 +114,8 @@ async function insertDefaultCategories() {
     { name: 'PPF', type: 'investment', icon: '🔐', color: '#58D68D' },
     { name: 'Stocks', type: 'investment', icon: '📈', color: '#FF7675' },
     { name: 'Gold', type: 'investment', icon: '🏆', color: '#FDCB6E' },
-    { name: 'Real Estate', type: 'investment', icon: '🏘️', color: '#6C5CE7' }
+    { name: 'Real Estate', type: 'investment', icon: '🏘️', color: '#6C5CE7' },
+    { name: 'Future Goal', type: 'investment', icon: '🎯', color: '#10B981' }
   ];
   
   for (const category of defaultCategories) {
